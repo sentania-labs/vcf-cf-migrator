@@ -119,6 +119,18 @@ def stand_in_operations(scratch: Path):
                                 'startTime': len(seen)}
                 else:
                     response = {'state': 'NOT_INITIALIZED'}
+            # Asked about what the export does not explain: it has the one
+            # profile the export left out, and nothing else.
+            api = self.path.split('/suite-api/api', 1)[-1]
+            if api.startswith('/resources/profiles/'):
+                known = api.endswith(demo_export.PROFILE_BUILT_IN)
+                code, response = (200, {'id': demo_export.PROFILE_BUILT_IN, 'name': 'Average'}) if known \
+                    else (404, {})
+            elif api.startswith(('/supermetrics/', '/symptomdefinitions/', '/alertdefinitions/',
+                                 '/recommendations/')):
+                code, response = 404, {}
+            elif api.startswith('/resources?'):
+                response = {'resourceList': []}
             self.send_response(code)
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
@@ -308,15 +320,29 @@ def main():
                 done = arm_dialog(good)
                 click('pick-export', wait=False); wait_for(done.is_set)
                 wait_for(lambda: page.graph is not None and ready())
-                see('Opened ops-prod-content-export.zip.', 'It holds 30 things you can move.',
+                see('Opened ops-prod-content-export.zip.', 'It holds 36 things you can move.',
                     'Working from ops-prod-content-export.zip')
                 look('03-choose-just-opened')
                 page.file_picker = real_picker
 
+                # ---- A custom profile, a configuration file, and what cannot be carried ----
+                see('Custom profiles', 'Configuration files')
+                click('rail-dashboard')
+                fill('q', 'host hard')
+                wait_for(lambda: js("document.getElementById('cnt').textContent") == '1 of 36')
+                press('Host Hardware', '.nmb')
+                see('Needs 4 other things', 'Medium VM', 'host-kpis.xml',
+                    'Uses a capacity profile to check.', 'One widget may show nothing.',
+                    'Shows a text file you copy by hand.',
+                    'Also listed, in amber: 3 things that are not in this export but do not stop this moving.')
+                look('03b-choose-profile-and-configuration-file')
+                fill('q', '')
+                wait_for(lambda: js("document.getElementById('cnt').textContent").startswith('9 of'))
+
                 # ---- Job 2: find a dashboard and see what it depends on --------------
                 click('rail-dashboard')
                 fill('q', 'data')
-                wait_for(lambda: js("document.getElementById('cnt').textContent") == '1 of 30')
+                wait_for(lambda: js("document.getElementById('cnt').textContent") == '1 of 36')
                 press('Datastore Health', '.nmb')
                 # One thing is missing and one widget is merely empty: the heading, the red
                 # box and the yellow box all have to say so.
@@ -333,7 +359,7 @@ def main():
                 wait_for(lambda: 'Nothing matches' in text())
                 look('06-choose-nothing-matches')
                 press('Show everything')
-                wait_for(lambda: js("document.getElementById('cnt').textContent") == 'All 30')
+                wait_for(lambda: js("document.getElementById('cnt').textContent") == 'All 36')
 
                 # ---- Job 3: choose content, see what was added automatically ----------
                 tick('Capacity Overview', 'admin')
@@ -350,7 +376,7 @@ def main():
                 press('Show the bundle', '.linkbtn'); see('In your bundle')
                 assert js("document.querySelectorAll('.it').length") == len(page.selection.keys)
                 click('rail-all')
-                press('Add all of these'); see('Not added, because each needs a decision from you', 'Undo')
+                click('add-shown'); see('Not added, because each needs a decision from you', 'Undo')
                 look('08-choose-added-all')
                 press('Undo', '.linkbtn'); see('Undone.')
                 assert len(page.picked) == 2
@@ -614,7 +640,9 @@ def main():
                 click('ask-yes')
                 wait_for(lambda: page.source_snapshot is not None and ready())
                 see('The downloaded export is kept only while the app is open',
-                    f'Your {len(picked)} choices were ticked again.')
+                    f'Your {len(picked)} choices were ticked again.',
+                    'The app asked the source about 2 things the export does not hold: 1 is a capacity '
+                    'profile the target needs. 1 got no answer and is still treated as missing.')
                 assert 'synthetic-password' not in json.dumps(page.log.snapshot())
                 assert 'export-pass' not in json.dumps(page.log.snapshot())
                 assert 'theme' in json.loads((scratch / 'settings' / 'settings.json').read_text())

@@ -28,7 +28,7 @@ member.unknown member.unreadable node.duplicate node.found node.hollow object.ca
 output.document output.fingerprint output.unwritable owners.carried page.action
 phase.start phase.end preview.built preview.failed preview.kind_not_drawn
 preview.not_a_page preview.written ref.ambiguous ref.missing ref.optional_miss
-ref.resolved run.crashed run.end run.start scaffolding.dropped scaffolding.narrowed
+ref.resolved ref.source_answer graph.source_answers source.types_dropped run.crashed run.end run.start scaffolding.dropped scaffolding.narrowed
 scaffolding.skipped scaffolding.synthesized selection.closed selection.file_read
 selection.line selection.refused selection.resolved selection.unreadable
 setting.ignored shape.unhandled swallowed.markup_unparsed
@@ -36,7 +36,8 @@ swallowed.widget_view_unreadable widget.clamped widget.classified
 widget.order_unreadable widget.placement_unreadable
 '''.split())
 KINDS = frozenset('''dashboard view supermetric customgroup symptom alert
-recommendation report notificationrule notificationtemplate outboundsetting policy'''.split())
+recommendation report notificationrule notificationtemplate outboundsetting policy
+customprofile configfile widgetfile'''.split())
 LEVELS = frozenset(('error', 'warn', 'info', 'detail', 'debug'))
 ENUMS = {
     'event': EVENTS,
@@ -68,7 +69,7 @@ members_written added_by_closure notes errors matches matched zips widgets
 empty_widgets elsewhere_widgets navigation_gaps orphan_receivers providers
 receivers selectors columns state_blob_chars declared_w declared_x drawn_w drawn_x
 sequence operation parent_operation start_t history_cap history_dropped
-problem_cap problems_dropped
+problem_cap problems_dropped asked answered unanswered reclassified count
 '''.split())
 # configuration.json's documented aggregate counts. Arbitrary manifest fields
 # are never assumed to be counts, even when their values happen to be numbers.
@@ -77,7 +78,7 @@ costDrivers reports globalSettings alertDefs policies dashboards recommendations
 outboundSettings authSources notificationRules views customGroups symptomDefs
 dashboardsByOwner superMetrics reportSchedules sdmpCustomApplications users
 userGroups userRoles reportSchedulesByOwner configFiles discoveryRules
-payloadTemplates appDefAssignments integrations
+payloadTemplates appDefAssignments integrations customProfiles
 '''.split())
 # Known field *names* carry no identity. Values still require their own policy.
 FIELDS = frozenset('''

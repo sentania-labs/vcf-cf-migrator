@@ -2,6 +2,59 @@
 
 ## Unreleased
 
+- Custom profiles and configuration files are content the app understands, and
+  dependencies it follows. Before, an export's `customprofiles.xml` and its
+  configuration file folders were listed as not understood and never carried,
+  and a dashboard that used one passed Review with nothing flagged and arrived
+  with an empty widget.
+  - A dashboard widget or a view column that shows remaining capacity for a
+    custom profile brings that profile into the bundle. A widget that takes its
+    list of metrics from a configuration file brings that file. Both kinds can
+    also be chosen on their own, and are copied byte for byte with the bundle's
+    counts matching.
+  - A metric configuration file that lists a super metric or a custom
+    profile's capacity metric brings those along too, and one that lists a
+    super metric the export does not hold stops the bundle as a view would.
+  - The checklist gains "Switch on N custom profiles": a custom profile does
+    nothing until a policy uses it. It names the source policy and the kind of
+    object the profile was switched on for, where the export records them.
+  - What cannot be carried is said, with what to do, and does not stop a
+    bundle: a capacity profile that is not one of the export's custom profiles
+    (usually one that comes with VCF Operations), a configuration file the
+    source no longer has or that an export without configuration files cannot
+    show, and a text file a Text Display widget shows from the server. Review's
+    "Ready to save" counts these, and the saved report lists them under their
+    own heading.
+  - Not covered: no export available to this project shows how a topology
+    widget names its configuration file, or where a text widget's file sits in
+    an export, so neither is followed.
+- Getting the export from VCF Operations:
+  - The app asks for custom profiles and configuration files as well. A source
+    whose version does not offer one of them for export no longer fails the
+    download: the app leaves that kind out, says so when the export opens and
+    at Review, and carries on. Everything else about the request is checked as
+    strictly as before.
+  - If the source reports the export finished a moment before the file can be
+    fetched, the app waits up to a minute for it instead of failing.
+  - Before signing out, the app asks the source about each thing the export
+    refers to and does not hold (super metrics, custom profiles, symptoms,
+    alerts, recommendations and the objects widgets are fixed to). Review then
+    says "built in", "an object to point the widget at again" or "deleted on
+    the source" instead of "missing", each with a checklist task, and none of
+    the three stops a bundle. A capacity profile the source has and the export
+    does not is said as one the target needs. Read-only, at most 200 questions
+    and one minute; an unanswered question changes nothing.
+- The bulk add button on Choose content says how many things it adds before
+  it is pressed ("Add all 60 of these", "Add 220 of these 240"), and the line
+  under a list longer than 300 rows says what the button really adds.
+- Source policy names now appear on the checklist for real exports. A real
+  export identifies a policy by `key`; the app only read `id`, so "Enabled in
+  source policies" always said the policy file could not be read.
+- Not in this change: the read-only target check from the same review, the
+  first step of carrying the job through to the target. It is deferred to a
+  follow-up that starts with pictures for approval.
+- New `ACKNOWLEDGEMENTS.md`, crediting Brock Peterson's VCF Operations dashboard
+  exporter for the ideas above. No code was copied.
 - The app has its own icon (two instances with content moving across), in the same
   family as the Telegraf helper's. It shows on the window, the Windows
   executable and the Mac app. The source is `src/vcfcf_migrator/assets/app.svg`;

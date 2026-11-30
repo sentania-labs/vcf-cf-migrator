@@ -16,7 +16,7 @@ from vcfcf_migrator import __version__
 from vcfcf_migrator import insight as _insight
 from vcfcf_migrator import preview as _preview
 from vcfcf_migrator import tasks as _tasks
-from vcfcf_migrator.graph import KIND_ORDER
+from vcfcf_migrator.graph import ASKABLE_KINDS as _ASKABLE, KIND_ORDER
 from vcfcf_migrator.ui import (DOWNLOAD_STAGES, LIST_LIMIT, STEP_NAMES, STEPS, can_go)
 from vcfcf_migrator.uipage import anchor, button, e, link
 from vcfcf_migrator.wording import KINDS, kind_counts, kind_many, kind_one, kind_what, listing, plural
@@ -421,6 +421,15 @@ def connect_screen(state) -> Tuple[str, str]:
 # ---------------------------------------------------------------------------
 # 2. Choose content
 
+def _file_purpose(node) -> str:
+    """``, metric configuration`` for a configuration file: what it is for,
+    which is the page it sits on in VCF Operations."""
+    from vcfcf_migrator.containers import CONFIG_FILE_FOLDERS
+    if node.kind != 'configfile':
+        return ''
+    return ', ' + CONFIG_FILE_FOLDERS.get(node.ident.split('/', 1)[0], 'other').lower()
+
+
 def _rail_button(state, key: str, text: str, count: int, tip: str = '') -> str:
     on = state.filter_kind == key
     return (f'<button type="button" class="{"on" if on else ""}" data-act="/filter" data-f="{e(key)}" '
@@ -471,7 +480,7 @@ def _row(state, node, included, picked) -> str:
         box = (f'<input type="checkbox" id="tick-{ident}" data-act="/select" data-key="{e(key)}"'
                + (' checked' if mine else '')
                + f' aria-label="{"Remove " if mine else "Add "}{plain}">')
-    sub = kind_one(node.kind)
+    sub = kind_one(node.kind) + _file_purpose(node)
     if auto:
         sub += ' · needed by ' + e(state._names(state.needed_by(key, included)))
     if key in ins.twins:
@@ -494,13 +503,17 @@ def list_parts(state) -> dict:
     included, picked = state.selection_keys(), state.selected_keys()
     count = f'All {len(nodes)}' if len(nodes) == total else f'{len(nodes)} of {total}'
     addable = state.addable(nodes)
-    addall = button('/add-shown', 'Add all of these', ident='add-shown') if len(addable) > 1 else ''
+    # The number is on the button before it is pressed: it acts on that many.
+    add_label = (f'Add all {len(addable)} of these' if len(addable) == len(nodes)
+                 else f'Add {len(addable)} of these {len(nodes)}')
+    addall = button('/add-shown', add_label, ident='add-shown') if len(addable) > 1 else ''
     if nodes:
         rows = ''.join(_row(state, node, included, picked) for node in nodes[:LIST_LIMIT])
         if len(nodes) > LIST_LIMIT:
             rows += (f'<div class="more">Showing the first {LIST_LIMIT} of {len(nodes)}. Type part of a name '
-                     'in "Find by name" to narrow the list. "Add all of these" still adds every one of the '
-                     f'{len(nodes)}.</div>')
+                     'in "Find by name" to narrow the list.'
+                     + (f' "{add_label}" adds those {len(addable)} whether they are shown here or not.'
+                        if addall else '') + '</div>')
     else:
         empty_bundle = state.filter_kind == 'in' and not state.filter_text
         rows = ('<div class="empty"><b>' + ('Your bundle is empty' if empty_bundle else 'Nothing matches')
@@ -571,7 +584,7 @@ def detail(state) -> str:
     nested = any(k not in graph.edges.get(key, []) for k in closure[1:]) or any(n.key != key for n, _g in hard)
     owner = graph.owner_names.get(node.owner, '') if node.owner else ''
     out = [f'<div class="detail"><h3 style="font-size:17px;margin-bottom:2px">{_label(state, key)}</h3>'
-           f'<div class="kind">{kind_one(node.kind)}'
+           f'<div class="kind">{kind_one(node.kind)}{_file_purpose(node)}'
            + (f', owned by {e(owner)} on the source' if owner else '') + f'. {kind_what(node.kind)}</div>']
     twins = ins.twins.get(key, [])
     if twins:
@@ -891,6 +904,30 @@ def _chain(state, pick: str, node, gap) -> str:
     return '<ul class="chain">' + ''.join(f'<li>{line}</li>' for line in lines) + '</ul>'
 
 
+def _dropped_detail(state) -> str:
+    """What it means that the source would not export a kind of content, and
+    what to do about each kind."""
+    out = ['<p>The source is an older VCF Operations. When the app asked it for an export, it did not '
+           'accept every kind of content, so the app left those kinds out and carried on. Everything '
+           'else was exported as usual.</p>']
+    if 'CUSTOM_PROFILES' in state.source_dropped:
+        out.append('<div class="prob"><p><b>Custom profiles are not in this export,</b> so the bundle '
+                   'cannot carry any. A dashboard or view that uses one is marked "Uses a capacity '
+                   'profile to check", and checking it is on your checklist for the target.</p>'
+                   '<p class="muted">To move a custom profile from this source, make it again by hand: '
+                   'on the source open the Operations menu, then Configurations, then Custom Profiles, '
+                   'note its sizes, and create the same profile on the target.</p></div>')
+    if 'CONFIG_FILES' in state.source_dropped:
+        out.append('<div class="prob"><p><b>Configuration files are not in this export,</b> so the '
+                   'bundle cannot carry any. A dashboard whose widget takes its list of metrics from one '
+                   'is marked "Needs something not in this export", and Review asks you about it.</p>'
+                   '<p class="muted">To move a configuration file from this source, copy it by hand: on '
+                   'the source open the Operations menu, then Configurations, then Configuration Files, '
+                   'copy what is in the file, and add a file of the same name on the target.</p></div>')
+    out.append('<p class="muted">Nothing to decide here.</p>')
+    return ''.join(out)
+
+
 def _issue_detail(state, issue, tasks) -> str:
     graph = state.graph
     out = [f'<div class="detail"><h3 style="font-size:16px;margin-bottom:10px">{e(issue.title)}</h3>']
@@ -935,7 +972,10 @@ def _issue_detail(state, issue, tasks) -> str:
             out.append(f'<div class="prob">{_chain(state, pick, node, gap)}<p class="muted">Without it '
                        f'{name} would arrive broken, unless the target already has it. An export never '
                        'carries some of the things that come with VCF Operations itself, and the app '
-                       'cannot see the target, so it waits for your answer.</p></div>')
+                       'cannot see the target, so it waits for your answer.'
+                       + (' The source was asked about this one and gave no answer.'
+                          if state.graph.source_asked and gap.kind in _ASKABLE else '')
+                       + '</p></div>')
         for node in issue.stock:
             same = node.key == pick
             other = _label(state, node.key)
@@ -1002,6 +1042,8 @@ def _issue_detail(state, issue, tasks) -> str:
                            'checklist to confirm it on the target after the import.</p>')
             else:
                 out.append(button('/keep-in', 'Keep it in anyway', id=issue.id, ident='keep-in') + '</div>')
+    elif issue.id == 'dropped':
+        out.append(_dropped_detail(state))
     elif issue.id == 'todo':
         out.append('<p class="muted">Nothing to do now. After you save, the last step walks you through '
                    'these one at a time.</p><ol style="padding-left:20px;margin:0">'
@@ -1063,6 +1105,14 @@ def review_screen(state) -> Tuple[str, str]:
                      f'export does not record what {"it needs" if one else "they need"}.')
         if kept:
             text += ' Kept in by your decision: ' + e(listing([state.label(i.pick) for i in kept])) + '.'
+        outside = _insight.outside(state.graph, state.selection.keys)
+        if outside:
+            text += (f' {plural(len(outside), "thing")} it uses '
+                     + ('is' if len(outside) == 1 else 'are')
+                     + ' not something a bundle can carry; '
+                     + ('it is' if len(outside) == 1 else 'they are')
+                     + ' under "Good to know" below, and what to do about '
+                     + ('it' if len(outside) == 1 else 'each') + ' is on your checklist.')
         status = ('<div class="lat-card status"><span class="ico ok">✓</span><div><div class="big">Ready to '
                   f'save</div><div class="muted sm">{text}</div></div></div>')
     items = ['<div class="ilist">']

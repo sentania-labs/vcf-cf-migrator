@@ -169,7 +169,11 @@ def test_native_action_keeps_secrets_out_of_logs_and_preserves_inventory(monkeyp
 def test_snapshot_lifetime_and_output_location(monkeypatch, tmp_path):
     monkeypatch.setenv('VCFCF_MIGRATOR_CONFIG_DIR', str(tmp_path / 'config'))
     state = PageState()
-    c, _ = client(replies())
+    # The fixture export refers to things it does not hold, so the app asks the
+    # source about them before signing out. This source cannot answer: each
+    # question gets no reply, which must leave the download unharmed.
+    unanswered = [urllib.error.URLError('no route')] * source.LOOKUP_LIMIT
+    c, _ = client(replies() + unanswered)
     monkeypatch.setattr(source, 'Client', lambda *a, **k: c)
     form = dict(address='https://operations.example', username='user', password='pass', export_password='pass')
     state.clock = lambda: datetime(2026, 11, 12, 13, 5, 42)

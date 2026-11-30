@@ -212,6 +212,102 @@ Mock data: a small deterministic provider that, given a resource kind
 and metric key, returns a plausible series (seeded by the key so the
 preview is stable across runs). Names come from the export itself.
 
+## Custom profiles and configuration files
+
+Added 2026-11-30, after Brock Peterson published an exporter that follows a
+dashboard to both (credited in `ACKNOWLEDGEMENTS.md`; ideas only, his
+repository has no licence). His README says the layout is undocumented and
+partly guessed, so everything below was read from real exports instead, and
+what no export shows is left out rather than inferred.
+
+What the corpus shows:
+
+- **Custom profiles** live in `customprofiles.xml`:
+  `<customProfileContent><CustomProfiles><CustomProfile name= profileId= ...>`.
+  One of the five exports has the member (five profiles, manifest
+  `customProfiles: 5`). An instance with no custom profiles writes no member
+  and no manifest key.
+- **A profile is referenced through its capacity metric**,
+  `Profiles|capacityRemainingProfile_<profileId>`: in a dashboard widget's
+  `metricKey` and in a view column's `attributeKey`. The same export has six
+  such references and five profiles. The sixth is a profile whose metric is
+  labelled "(Average)" and which is not in `customprofiles.xml`: profiles that
+  come with the product are referenced the same way and never exported. That
+  is why an unresolved profile is flagged and never refused.
+- **`policies.xml` records where a profile is switched on**:
+  `<Policy key= name=><PolicySettings adapterKind= resourceKind=>
+  <CustomProfileSettings><CustomProfile profileId=/>`. The checklist task
+  quotes it. The same reading showed that a policy's identifier is `key`, not
+  `id`, on all four exports that carry policies; the reader took only `id`
+  and so had never matched a policy name on a real export.
+- **Configuration files** are one zip member each under `reskndmetric/`,
+  `topowidget/` and `solutionconfig/` (four of five exports), and the manifest's
+  `configFiles` is exactly the number of files under those three (14, 8, 27, 5).
+  The files are XML, JSON or plain text with no common shape, so the folder is
+  the only thing that types one. This is the one place a container is
+  recognised by where it sits instead of by what it holds. The 8.18.7 export
+  also has `configfiledescriptions.json`, `{"<folder>.<file>": "<text>"}`,
+  which is narrowed to the carried files like any other scaffolding.
+- **An export with configuration files holds the product's own samples too**,
+  so it is taken as complete: a file a widget names that is not there is
+  already missing on the source. An export with none was not asked for them,
+  and a fuller export fixes it, so that case waits for an answer like a
+  missing view.
+
+What the corpus does not show, and where the answer came from:
+
+- **How a widget names its configuration file.** No dashboard in the corpus
+  uses one: `resInteractionMode` is null on all 133 widgets that carry it. A
+  dashboard export published by VMware's sample exchange
+  (`vmwarecode/New-version-of-Troubleshoot-a-VM-Including-OS-Metrics`) sets it
+  on three Metric Chart widgets, to the file's name without `.xml`. That is
+  the evidence for the edge from a widget to `reskndmetric/<name>.xml`.
+- **What a metric configuration file refers to.** A file under
+  `reskndmetric/` is `<AdapterKinds><AdapterKind><ResourceKind><Metric
+  attrkey=...>`, a list of metric keys. All 300 or so `attrkey` values in the
+  corpus are ordinary metrics; none names a super metric or a profile. The
+  edge from a file to a super metric or custom profile is drawn anyway (raised
+  in review of the pull request), on the reasoning that an `attrkey` is a
+  metric key like a view column's and a super metric's key is spelled the same
+  wherever a metric key is written. It is reasoned, not observed.
+- **Text widget files.** A Text Display widget has `locationFile`, empty in
+  every export read, and no export has a folder for such files. So the field
+  is read, the file name is passed to the person as something to copy by
+  hand, and no folder name is assumed.
+- **Topology widget configuration.** `topowidget/` is carried, but nothing
+  read shows which widget field names a file in it, so no edge is drawn.
+
+Both gaps close the same way: one real export from an instance that uses the
+feature.
+
+Not in this change: the read-only target check from the same review, the first
+step of carrying the job through to the target. It is deferred to a follow-up
+that starts with pictures for approval.
+
+Asking the source. An export downloaded by the app can be explained by the
+instance it came from, so before the session is released the app asks about
+each unresolved reference: `GET /api/supermetrics/{id}`,
+`/api/resources/profiles/{id}`, `/api/symptomdefinitions/{id}`,
+`/api/alertdefinitions/{id}`, `/api/recommendations/{id}`, and
+`/api/resources?name=` for an object a widget is fixed to. All are in the
+9.0 API reference. 200 means the source has it and a custom-scope export left
+it out, so it ships with the product or a management pack; 404 means it is
+gone. Limits on what is concluded. The reference documents 404 only for
+alert definitions, so anything other than 200 or 404 is no answer, and a 404
+counts only once the source has answered 200 for the list of that kind, so a
+build or proxy that does not serve the address cannot turn everything into
+"deleted". The profile endpoint describes itself as listing custom profiles:
+a 200 there means a profile the target needs (never "built in"), and a 404
+does not tell a deleted profile from a built-in one and is no answer. An
+object a widget is fixed to is "gone" only when nothing at all answers to its
+name; other names coming back is no answer.
+None of this was run against a live instance; the lab was not available to
+the task that wrote it.
+
+Content types. `CONFIG_FILES` is in the 8.6.3 API reference and
+`CUSTOM_PROFILES` first appears in 8.10.0, so a source older than that refuses
+a request naming it. The two are the only types the request may drop.
+
 ## Repo
 
 `sentania-labs/vcf-cf-migrator`, public, the same pattern as the SDK

@@ -200,7 +200,7 @@ def main():
                     click('Synthetic capacity metric 00000', '/focus')
                     click('Add to bundle', '/select')
                 else:
-                    click('Add all of these', '/add-shown')
+                    click('Add all', '/add-shown')       # the label goes on to say how many
                 click('Next: review', '/go')        # no dashboards, so no owner to choose
                 click('Next: save', '/go')
                 click('Save the bundle', '/save', lowest=True)

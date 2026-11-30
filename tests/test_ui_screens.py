@@ -294,7 +294,7 @@ def test_add_all_of_these_adds_what_is_shown_skips_what_needs_a_decision_and_can
     assert 'Not added, because each needs a decision from you' in page
     assert 'that need something this export does not have. Tick those yourself if you want them.' in page
     # Nothing left to add in bulk: the button goes rather than doing nothing.
-    assert 'Add all of these' not in page
+    assert 'id="add-shown"' not in state.render()
 
 
 def test_emptying_the_bundle_asks_first(state):

@@ -44,9 +44,10 @@ STEP_NAMES = {'open': 'Open an export', 'choose': 'Choose content', 'owner': 'Da
 # How many rows the list draws at once. A larger export is narrowed by typing.
 LIST_LIMIT = 300
 ISSUES_PAGE = 'https://github.com/sentania-labs/vcf-cf-migrator/issues/new'
-# What the source says it is doing -> which of the four stages is shown.
+# What the source says it is doing -> which of the five stages is shown.
 DOWNLOAD_STAGES = ('Signing in', 'Asking VCF Operations to prepare the export',
-                   'Downloading the export', 'Reading what is inside')
+                   'Downloading the export', 'Reading what is inside',
+                   'Asking the source about anything the export leaves out')
 _STAGE_OF = {'Authenticating': 0, 'Requesting content export': 1, 'Waiting for Operations export': 1,
              'Downloading content export': 2, 'Loading downloaded content': 3}
 
@@ -107,6 +108,8 @@ class Arrival:
     address: str = ''
     host: str = ''                      # for a downloaded export: the server it came from
     fetched: Optional[datetime] = None  # and when
+    dropped: tuple = ()                 # content types the source would not export
+    answers: Optional[dict] = None      # what the source said about unexplained references
 
 
 _MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
@@ -120,6 +123,39 @@ def fetched_name(host: str, when: datetime, seconds: bool = False) -> str:
     """
     clock = when.strftime('%H:%M:%S' if seconds else '%H:%M')
     return f'{host}, fetched {when.day} {_MONTHS[when.month - 1]} {when.year} {clock}'
+
+
+def dropped_sentence(dropped) -> str:
+    """What a person is told when the source would not export a content type."""
+    names = listing([_source.TYPE_NAMES.get(item, item) for item in dropped])
+    return (f'<b>This VCF Operations could not export {e(names)}.</b> It is an older version, so the app '
+            'carried on without them.')
+
+
+def answers_sentence(answers: dict) -> str:
+    """One sentence on what the source said about things the export left out."""
+    parts = []
+    for verdict, one, many in (('builtin', 'is built in', 'are built in'),
+                               ('object', 'is an object to point a widget at again',
+                                'are objects to point widgets at again'),
+                               ('profile', 'is a capacity profile the target needs',
+                                'are capacity profiles the target needs'),
+                               ('gone', 'no longer exists there', 'no longer exist there')):
+        count = answers.get(verdict, 0)
+        if count:
+            parts.append(f'{count} {one if count == 1 else many}')
+    asked = answers.get('asked', 0)
+    text = f'The app asked the source about {plural(asked, "thing")} the export does not hold'
+    if not parts:
+        return text + ' and got no answer.'
+    text += ': ' + listing(parts) + '.'
+    unanswered = answers.get('unanswered', 0)
+    if unanswered:
+        text += (f' {unanswered} got no answer and ' + ('is' if unanswered == 1 else 'are')
+                 + ' still treated as missing.')
+    if asked > _source.LOOKUP_LIMIT:
+        text += f' It asks about {_source.LOOKUP_LIMIT} at most.'
+    return text
 
 
 @dataclass
@@ -175,6 +211,7 @@ class PageState:
         self.source_name = ''
         self.source_address = ''
         self.source_snapshot = None
+        self.source_dropped = ()           # content types the source would not export
         self.source_host = ''              # a downloaded export's server and fetch time:
         self.source_fetched: Optional[datetime] = None   # together they are its name
         self.clock = datetime.now
@@ -412,12 +449,27 @@ class PageState:
 
         self._start('read', name, work, lambda exc: self._open_failed(exc, name))
 
-    def _read(self, job: Job, zip_path: str, name: str, snapshot=None, address: str = '') -> Arrival:
+    def _read(self, job: Job, zip_path: str, name: str, snapshot=None, address: str = '',
+              explain=None) -> Arrival:
+        """*explain* is the signed-in source's own answer service, given only
+        while a download's session is still open."""
         members = read_members(zip_path)
         job.check()
         graph = _graph.build_graph(members.data)
         job.check()
-        return Arrival(str(zip_path), name, members, graph, _insight.build(graph), snapshot, address)
+        answers = None
+        references = _graph.unresolved_references(graph) if explain is not None else []
+        if references:
+            self._set_stage(job, 4)
+            found, unanswered = explain(references)
+            _graph.apply_source_answers(graph, found, len(references), unanswered)
+            answers = {'asked': len(references), 'unanswered': unanswered}
+            for verdict in _graph.SOURCE_VERDICTS:
+                answers[verdict] = sum(1 for value in found.values() if value[0] == verdict)
+            job.check()
+        arrival = Arrival(str(zip_path), name, members, graph, _insight.build(graph), snapshot, address)
+        arrival.answers = answers
+        return arrival
 
     def _open_failed(self, exc: BaseException, name: str) -> None:
         self.screen = 'open'
@@ -457,6 +509,7 @@ class PageState:
         self.source_snapshot, self.source_address = new.snapshot, new.address
         self.source_host, self.source_fetched = new.host, new.fetched
         self.members, self.graph, self.insight = new.members, new.graph, new.insight
+        self.source_dropped = tuple(new.dropped)
         mapping: Dict[str, str] = {}
         missing = 0
         if keep and old_graph is not None:
@@ -511,6 +564,10 @@ class PageState:
                      f'{"it is" if unfinished == 1 else "they are"} marked and left out unless you tick '
                      f'{"it" if unfinished == 1 else "them"}. <button class="linkbtn" data-act="/filter" '
                      f'data-f="unf">Show {"it" if unfinished == 1 else f"those {unfinished}"}</button>')
+        if new.dropped:
+            text += ' ' + dropped_sentence(new.dropped) + ' Review says what that means for your choices.'
+        if new.answers:
+            text += ' ' + answers_sentence(new.answers)
         if new.snapshot is not None:
             text += (' The downloaded export is kept only while the app is open, so save your bundle '
                      'before you close it.')
@@ -572,25 +629,41 @@ class PageState:
         def work(job: Job):
             client.progress = lambda stage: self._set_stage(job, _STAGE_OF.get(stage, job.stage))
             client.cancelled = job.cancel.is_set
-            try:
-                snapshot = client.acquire(secrets['username'], secrets['password'],
-                                          secrets['auth_source'], secrets['export_password'])
-            finally:
-                secrets.clear()
-            job.discard = snapshot.close
-            self._set_stage(job, 3)
-            fetched = self.clock()
-            name = fetched_name(host, fetched)
-            if name == self.source_name:      # the same server twice within a minute
-                name = fetched_name(host, fetched, seconds=True)
-            try:
+            read = {}
+
+            def inspect(snapshot):
+                # Runs inside the sign-in: the export is read while the source
+                # can still be asked about what it does not explain.
+                read['snapshot'] = snapshot
+                job.discard = snapshot.close
+                self._set_stage(job, 3)
+                fetched = self.clock()
+                name = fetched_name(host, fetched)
+                if name == self.source_name:      # the same server twice within a minute
+                    name = fetched_name(host, fetched, seconds=True)
                 arrival = self._read(job, str(snapshot.path), name, snapshot,
-                                     client.base.removesuffix("/suite-api/api"))
+                                     client.base.removesuffix("/suite-api/api"), client.explain)
+                arrival.host, arrival.fetched = host, fetched
+                arrival.dropped = tuple(client.dropped_types)
+                read['arrival'] = arrival
+
+            try:
+                client.acquire(secrets['username'], secrets['password'],
+                               secrets['auth_source'], secrets['export_password'], inspect=inspect)
             except BaseException:
-                snapshot.close()
+                # Whatever stopped it, the downloaded copy does not outlive it.
+                if read.get('snapshot') is not None:
+                    read['snapshot'].close()
                 job.discard = None
                 raise
-            arrival.host, arrival.fetched = host, fetched
+            finally:
+                secrets.clear()
+            arrival = read['arrival']
+            if arrival.dropped:
+                _runlog.warn("source.types_dropped", count=len(arrival.dropped),
+                             reason=_runlog.prose("the source refused these content types, so the "
+                                                  "export was taken without them: "
+                                                  + ", ".join(arrival.dropped)))
             return lambda: self._arrive(arrival)
 
         self._start('download', host, work, lambda exc: self._connect_failed(exc, host))
@@ -802,7 +875,7 @@ class PageState:
         return nodes
 
     def addable(self, nodes=None):
-        """What "Add all of these" would add: everything shown that is not in
+        """What the bulk add button would add: everything shown that is not in
         the bundle yet and needs no decision."""
         included = self.selection_keys()
         nodes = self.visible_nodes() if nodes is None else nodes
@@ -1063,6 +1136,9 @@ class PageState:
                     head = ('one of its texts is renamed inside the bundle' if count == 1 else
                             f'{count} of its texts are renamed inside the bundle')
                 know.append(Issue(f'merge-{number}', 'know', f'{name}: {head}', merge=kind))
+        if self.source_dropped:
+            names = listing([_source.TYPE_NAMES.get(item, item) for item in self.source_dropped])
+            know.append(Issue('dropped', 'know', f'The source could not export {names}'))
         tasks = self.tasks()
         for task in tasks:
             if task.know:

@@ -26,7 +26,7 @@ def test_the_rich_export_holds_one_of_each_situation(files, config_dir):
         return next(n.key for n in graph.nodes.values() if n.name == name
                     and (owner is None or graph.owner_names.get(n.owner) == owner))
 
-    assert len(graph.nodes) == 30 and graph.counts()['dashboard'] == 9
+    assert len(graph.nodes) == 36 and graph.counts()['dashboard'] == 9
     # Two copies of one dashboard, under two owners.
     assert insight.twins[key('Capacity Overview', 'admin')] == [key('Capacity Overview', 'dana.reyes')]
     # Never finished loading: one says what it waited for, one does not.
