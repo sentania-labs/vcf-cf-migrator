@@ -16,9 +16,12 @@ an ``alertContent`` document), ``customgroups.json`` (``customGroups``),
 ``notificationrules.json`` (``NotificationRules``), ``payloadtemplates.json``
 (``NotificationTemplate``), ``outboundsettings.json`` (``plugins``) and
 ``reports.zip`` whose ``content.xml`` carries ``ReportDef`` elements. The
-reader dispatches on content, not on member name. Everything not recognised
-(policies, users, roles, solution config, cost drivers) is listed as
-"carried, not inspected" and left alone.
+reader dispatches on content, not on member name. ``customprofiles.xml``
+(``customProfileContent``) lists custom profiles, and each file under
+``reskndmetric/``, ``topowidget/`` and ``solutionconfig/`` is one
+configuration file, typed by its folder because a file has no signature of
+its own. Everything not recognised (policies, users, roles, cost drivers) is
+listed as "carried, not inspected" and left alone.
 
 No export names a product version anywhere: not in ``configuration.json``,
 not in any member of any of the five corpus zips, and the ``L.v1`` marker is
@@ -50,6 +53,7 @@ from vcfcf_core.extractor.extractor import (
 
 from vcfcf_migrator import runlog, navigation
 from vcfcf_migrator import hollow as _hollow
+from vcfcf_migrator.containers import CONFIG_FILE_DESCRIPTIONS, config_file_folder
 
 # Listing order for inspect output.
 KIND_ORDER = [
@@ -64,6 +68,8 @@ KIND_ORDER = [
     "notificationrule",
     "notificationtemplate",
     "outboundsetting",
+    "customprofile",
+    "configfile",
 ]
 
 _MARKER_RE = re.compile(r"^(\d+)L\.v(\d+)$")
@@ -471,6 +477,11 @@ def _read_export(path) -> Export:
                 continue
             if name.startswith("dashboards/") or name.startswith("dashboardsharings/"):
                 continue
+            if name == CONFIG_FILE_DESCRIPTIONS:
+                continue  # scaffolding for the configuration files, like usermappings.json
+            if config_file_folder(name):
+                export.items.append(Item("configfile", name.split("/", 1)[1], "", name))
+                continue
             member = zf.read(name)
 
             if name == "dashboard/dashboard.json":
@@ -506,6 +517,13 @@ def _read_export(path) -> Export:
                 if root.tag.lower() == "alertcontent":
                     export.items.extend(_items_from_alert_content(root, name))
                     continue
+                if root.tag == "customProfileContent":
+                    profiles = [Item("customprofile", el.get("name") or "(unnamed)",
+                                     el.get("profileId") or "", name)
+                                for el in root.iter("CustomProfile")]
+                    if profiles:
+                        export.items.extend(profiles)
+                        continue
                 found = _items_from_content_xml(member, name)
                 if found:
                     export.items.extend(found)

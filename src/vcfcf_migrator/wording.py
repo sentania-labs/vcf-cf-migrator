@@ -45,6 +45,12 @@ KINDS = {
                              'The wording of a notification.'),
     'outboundsetting': ('Outbound setting', 'Outbound settings',
                         'A place notifications are sent to, such as a mail server.'),
+    'customprofile': ('Custom profile', 'Custom profiles',
+                      'A machine size, such as 4 CPUs and 8 GB of memory, used to work out how many '
+                      'more of them would fit.'),
+    'configfile': ('Configuration file', 'Configuration files',
+                   'A file that a widget or an add-on reads its settings from, such as the list of '
+                   'metrics a widget shows.'),
 }
 
 

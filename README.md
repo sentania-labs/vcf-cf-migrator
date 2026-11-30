@@ -79,8 +79,9 @@ Steps you have finished stay clickable, so you can go back.
    by name**; the list narrows as you type. Click a name to see what it is, what
    it needs and what uses it, and **See what it looks like** for a picture. Tick
    what you want. Anything it needs is added for you and marked **Added
-   automatically** with the choice that needs it. **Add all of these** adds
-   everything shown that needs no decision from you.
+   automatically** with the choice that needs it. The **Add all** button adds
+   everything shown that needs no decision from you, and says how many that is
+   before you press it.
 3. **Dashboard owner.** Every dashboard belongs to a user. Choose **The built-in
    admin user** (the default, and the safest: that user exists on every target)
    or **The same user as on the source**, which keeps sharing as it is but may
@@ -121,6 +122,23 @@ and the checklist gains a task to confirm it on the target after the import.
 The command line has no such override: `build` refuses a selection with a
 missing dependency.
 
+When the app downloaded the export itself, it also asks the source, before it
+signs out, about each thing the export refers to and does not hold. The answer
+replaces "missing" with what is true, and none of the three stops a bundle:
+
+- **Built in.** The source has it, and an export of custom content leaves it
+  out, so it comes with VCF Operations or a management pack. The checklist
+  gains a task to check that the target has it too.
+- **An object, not content.** A widget is fixed to one object on the source.
+  Objects are not moved; the checklist says to point the widget at an object
+  on the target.
+- **Deleted on the source.** The source does not have it either, so that part
+  is already broken there and arrives the same way.
+
+Asking is read-only, limited to 200 questions and one minute, and a question
+the source does not answer leaves that item as it was: missing, and yours to
+decide. An export you opened from a file is never asked about.
+
 ## Get the export from VCF Operations for me
 
 Choose **Sign in and download…** on the first screen. Enter the address of the
@@ -137,9 +155,13 @@ the real server. Either answer is for that one server and that one download: a
 different address, or the next export, starts with the certificate being checked
 again.
 
-**Sign in and download** shows four stages and can be cancelled. Operations
+**Sign in and download** shows five stages and can be cancelled. Operations
 exports the supported custom content; when the download finishes you choose
-content as usual. Keep the export password: the target asks for it at import,
+content as usual. If the source is an older version that does not offer custom
+profiles or configuration files for export, the app carries on without them and
+says so when the export opens and again at **Review**. If the source reports the
+export finished a moment before the file can be fetched, the app waits up to a
+minute for it instead of failing. Keep the export password: the target asks for it at import,
 and it must meet the source instance's password requirements.
 
 A downloaded export is named by its server and when it was fetched, for example
@@ -165,7 +187,20 @@ found.
 
 Supported content includes dashboards, views, super metrics, custom groups,
 symptoms, alert definitions, recommendations, reports, notification rules,
-notification templates, and outbound settings.
+notification templates, outbound settings, custom profiles and configuration
+files.
+
+A dashboard or view that shows remaining capacity for a custom profile brings
+that profile along, and a dashboard whose widget takes its list of metrics from
+a configuration file brings that file. A custom profile does nothing until a
+policy uses it, so the checklist says where to switch it on, with the policy
+the source used where the export records it. A capacity profile that is not
+among the export's custom profiles (Average, which comes with VCF Operations,
+is the usual one) is flagged for you to check and does not stop the bundle.
+A Text Display widget that shows a file kept on the server is flagged too:
+an export does not carry that file, so the checklist says to copy it by hand.
+If you make the export yourself, tick custom profiles and configuration files
+on the source's export page as well.
 
 Selected content documents are copied unchanged, except that colliding local
 resource tokens are rewritten when dashboards from multiple owners are merged.
@@ -263,7 +298,7 @@ unique. `vcfcf-migrator build --help` lists the build options.
 
 A dashboard that VCF Operations never finished loading is marked in the desktop
 window, `inspect` and `tree`, with what it was waiting on. Its references are
-unknown, so it is left out of **Add all of these** and `build --select-all`;
+unknown, so it is left out of the bulk **Add all** button and `build --select-all`;
 ticking it or naming it in a selection still includes it, and the window asks
 you to confirm at Review. An export that says it holds dashboards but does not
 carry them is refused: take the export again from the source.
@@ -275,3 +310,5 @@ needs no instance connection.
 
 Built on the [VCF Content Factory](https://github.com/sentania-labs/vcf-content-factory)
 core library. Development and design notes are in [docs](docs/README.md).
+Ideas adopted from other people's work are credited in
+[ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md).

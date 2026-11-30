@@ -6,7 +6,10 @@ dashboard that never finished loading (with and without a reason), one that
 comes with VCF Operations, a widget whose view was deleted, a super metric
 that needs one the export does not hold, a rule that sends through an
 outbound setting the export does not hold, a group with a policy of its own,
-and a dashboard shared with a company-directory group.
+a dashboard shared with a company-directory group, and a dashboard (Host
+Hardware) that uses a custom profile, a profile that comes with the product,
+a metric configuration file, one that is gone, and a text file kept on the
+server.
 
     python tools/demo_export.py OUTPUT_DIRECTORY
 
@@ -39,6 +42,22 @@ RULES = {name: _id('c', number) for number, name in enumerate(['storage', 'capac
 TEMPLATES = {name: _id('7', number) for number, name in enumerate(['webhook', 'email'], 1)}
 REPORT = _id('f', 1)
 POLICY = _id('9', 1)
+PROFILES = {name: _id('3', number) for number, name in enumerate(['medium', 'large'], 1)}
+PROFILE_BUILT_IN = _id('3', 99)   # used by a widget, and not a custom profile in the export
+CONFIG_FILES = {
+    'reskndmetric/host-kpis.xml': ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><AdapterKinds>'
+                                   '<AdapterKind adapterKindKey="VMWARE"><ResourceKind '
+                                   'resourceKindKey="HostSystem"><Metric attrkey="cpu|usage_average" />'
+                                   '<Metric attrkey="mem|usage_average" /></ResourceKind></AdapterKind>'
+                                   '</AdapterKinds>'),
+    'reskndmetric/cluster-kpis.xml': ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><AdapterKinds>'
+                                      '<AdapterKind adapterKindKey="VMWARE"><ResourceKind '
+                                      'resourceKindKey="ClusterComputeResource"><Metric '
+                                      'attrkey="cpu|demandPct" /></ResourceKind></AdapterKind></AdapterKinds>'),
+    'topowidget/rack-layout.xml': ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                                   '<TopologyGraphConfiguration></TopologyGraphConfiguration>'),
+    'solutionconfig/maintenance_windows.xml': '<windows>\n  sunday-02:00\n</windows>',
+}
 
 NAMES = {
     'capacity': 'Capacity Overview', 'datastore': 'Datastore Health', 'hardware': 'Host Hardware',
@@ -138,6 +157,26 @@ def _dashboards():
                 'widgets': [_view_widget('Host Hardware Inventory', V['hosts'], _box(1, 1, 12, 6))],
                 'widgetInteractions': []}
     hardware['widgets'][0]['config'].update(VC)
+
+    def fits(title, profile, coords, number):
+        return {'id': _id('a', number), 'type': 'Scoreboard', 'title': title, 'gridsterCoords': coords,
+                'config': {'title': title, 'metricKey': f'Profiles|capacityRemainingProfile_{profile}',
+                           'metricName': 'Profiles|Capacity Remaining Profile', 'resInteractionMode': None}}
+
+    def kpis(title, file_name, coords, number):
+        return {'id': _id('a', number), 'type': 'MetricChart', 'title': title, 'gridsterCoords': coords,
+                'config': {'title': title, 'resInteractionMode': file_name, 'resourceMetrics': []}}
+
+    hardware['widgets'] += [
+        fits('Medium VMs that still fit', PROFILES['medium'], _box(1, 7, 3, 3), 61),
+        fits('Average VMs that still fit', PROFILE_BUILT_IN, _box(4, 7, 3, 3), 62),
+        kpis('Host KPIs', 'host-kpis', _box(7, 7, 3, 3), 63),
+        kpis('Fan speeds', 'fan-kpis', _box(10, 7, 3, 3), 64),
+        {'id': _id('a', 65), 'type': 'TextDisplay', 'title': 'Shift handover notes',
+         'gridsterCoords': _box(1, 10, 12, 3),
+         'config': {'title': 'Shift handover notes', 'editorData': '', 'locationUrl': '',
+                    'locationFile': 'shift-handover.txt', 'viewModeHTML': True}},
+    ]
     kubernetes = {'id': D['kubernetes'], 'name': NAMES['kubernetes'], 'importComplete': False,
                   'importAttempts': 0, 'entryKeys': {},
                   'widgets': [{'id': _id('a', 21), 'type': 'View', 'title': 'Clusters', 'config': {}}],
@@ -284,10 +323,24 @@ def build_export(with_dashboards: bool = True) -> bytes:
         'pluginType': 'StandardEmailPlugin',
         'pluginConfig': {'pluginName': 'Corporate mail relay', 'enabled': 'true', 'resIdent': []}}]}
     policies = ('<?xml version="1.0" encoding="UTF-8"?><PolicyContent><Policies>'
-                f'<Policy id="{POLICY}" name="Production"><SuperMetrics>'
-                f'<SuperMetric id="{S["headroom"]}" enabled="true"/></SuperMetrics></Policy>'
+                f'<Policy key="{POLICY}" name="Production"><SuperMetrics>'
+                f'<SuperMetric id="{S["headroom"]}" enabled="true"/></SuperMetrics>'
+                '<PolicySettings adapterKind="VMWARE" resourceKind="ClusterComputeResource">'
+                f'<CustomProfileSettings><CustomProfile profileId="{PROFILES["medium"]}"/>'
+                '</CustomProfileSettings></PolicySettings></Policy>'
                 '</Policies></PolicyContent>')
+    profiles = ('<?xml version="1.0" encoding="UTF-8"?><customProfileContent>\n    <CustomProfiles>\n'
+                f'        <CustomProfile AdapterKind="VMWARE" Description="4 vCPU, 16 GB memory, 100 GB disk" '
+                f'ResourceKind="VirtualMachine" name="Medium VM" profileId="{PROFILES["medium"]}" '
+                'profileType="CUSTOM">\n            <ProfileMetricValue metricKey="cpu-alloc" value="4.0"/>\n'
+                '            <ProfileMetricValue metricKey="mem-alloc" value="16.0"/>\n'
+                '        </CustomProfile>\n'
+                f'        <CustomProfile AdapterKind="VMWARE" Description="16 vCPU, 64 GB memory, 400 GB disk" '
+                f'ResourceKind="VirtualMachine" name="Large database VM" profileId="{PROFILES["large"]}" '
+                'profileType="CUSTOM">\n            <ProfileMetricValue metricKey="cpu-alloc" value="16.0"/>\n'
+                '        </CustomProfile>\n    </CustomProfiles>\n</customProfileContent>\n')
     manifest = {'dashboards': 9, 'views': 4, 'superMetrics': 4, 'customGroups': 2, 'reports': 1,
+                'customProfiles': len(PROFILES), 'configFiles': len(CONFIG_FILES),
                 'symptomDefs': 2, 'alertDefs': 2, 'recommendations': 1, 'notificationRules': 2,
                 'payloadTemplates': 2, 'outboundSettings': 1, 'type': 'CUSTOM',
                 'dashboardsByOwner': [{'owner': ADMIN, 'count': 7}, {'owner': DANA, 'count': 2}]}
@@ -325,7 +378,10 @@ def build_export(with_dashboards: bool = True) -> bytes:
         ('outboundsettings.json', json.dumps(outbound)),
         ('reports.zip', _inner('content.xml', reports)),
         ('policies.xml', policies),
+        ('customprofiles.xml', profiles),
+        ('configfiledescriptions.json', json.dumps({'reskndmetric.host-kpis.xml': 'KPI list for Host Hardware'})),
     ]
+    members[1:1] = list(CONFIG_FILES.items())
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
         for position, (name, data) in enumerate(members):

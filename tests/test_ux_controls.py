@@ -159,7 +159,7 @@ def test_a_wrong_password_and_a_typo_say_what_to_do(state, monkeypatch):
         base = 'https://operations.example/suite-api/api'
         def __init__(self, *args, **kwargs):
             pass
-        def acquire(self, *args):
+        def acquire(self, *args, inspect=None):
             raise source.SignInRefused('refused')
     monkeypatch.setattr(source, 'Client', Refuses)
     form = dict(address='https://operations.example', username='u', password='typo',
@@ -188,7 +188,7 @@ def test_a_download_shows_its_stages_and_can_be_cancelled(state, monkeypatch):
         def __init__(self, *args, **kwargs):
             self.progress = lambda stage: None
             self.cancelled = lambda: False
-        def acquire(self, *args):
+        def acquire(self, *args, inspect=None):
             self.progress('Authenticating')
             self.progress('Requesting content export')
             started.set()
@@ -700,13 +700,17 @@ def test_a_download_cancelled_after_it_arrived_lets_the_temporary_export_go(stat
 
     class Fetched:
         base = 'https://operations.example/suite-api/api'
+        dropped_types = ()
+        def explain(self, references):
+            return {}, len(references)
         def __init__(self, *args, **kwargs):
             self.progress = lambda stage: None
-        def acquire(self, *args):
+        def acquire(self, *args, inspect=None):
             snapshot = source.Snapshot()
             snapshot.path.write_bytes(build_export_zip())
             real_close = snapshot.close
             snapshot.close = lambda: (closed.append(True), real_close())
+            inspect(snapshot)
             return snapshot
     monkeypatch.setattr(source, 'Client', Fetched)
     real = state._read
@@ -757,7 +761,7 @@ def test_a_certificate_choice_is_used_only_for_the_server_it_was_made_for(state,
         base = 'https://production.example/suite-api/api'
         def __init__(self, address, **kwargs):
             built.append((address, kwargs.get('ignore_ssl'), kwargs.get('ca_file')))
-        def acquire(self, *args):
+        def acquire(self, *args, inspect=None):
             raise source.SourceError('stop here')
     monkeypatch.setattr(source, 'Client', Recorder)
     # A different address: verification is back on, and the choice is gone.
@@ -781,11 +785,15 @@ def test_a_certificate_choice_is_used_only_for_the_server_it_was_made_for(state,
 def test_a_certificate_choice_ends_with_the_download_it_was_made_for(state, monkeypatch):
     class Fetched:
         base = 'https://lab.example/suite-api/api'
+        dropped_types = ()
+        def explain(self, references):
+            return {}, len(references)
         def __init__(self, *args, **kwargs):
             self.progress = lambda stage: None
-        def acquire(self, *args):
+        def acquire(self, *args, inspect=None):
             snapshot = source.Snapshot()
             snapshot.path.write_bytes(build_export_zip())
+            inspect(snapshot)
             return snapshot
     monkeypatch.setattr(source, 'Client', Fetched)
     dispatch(state, '/conn-cert-skip', {'address': 'https://lab.example'})
@@ -801,11 +809,15 @@ def test_two_downloads_from_one_server_are_told_apart_by_when_they_were_fetched(
     tell which button kept which export."""
     class Fetched:
         base = 'https://lab.example:8443/suite-api/api'
+        dropped_types = ()
+        def explain(self, references):
+            return {}, len(references)
         def __init__(self, *args, **kwargs):
             self.progress = lambda stage: None
-        def acquire(self, *args):
+        def acquire(self, *args, inspect=None):
             snapshot = source.Snapshot()
             snapshot.path.write_bytes(build_export_zip())
+            inspect(snapshot)
             return snapshot
     monkeypatch.setattr(source, 'Client', Fetched)
 

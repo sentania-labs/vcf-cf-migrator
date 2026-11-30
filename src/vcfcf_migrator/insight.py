@@ -161,8 +161,17 @@ def missing_thing(gap: MissingEdge) -> Tuple[str, str]:
         name = gap.ident.split('/', 1)[-1]
         return 'Outbound setting', name or 'The outbound setting it sends through'
     if gap.kind == 'customgroup':
-        return 'Group', gap.ident
-    label = kind_one(gap.kind)
+        return ('Object' if gap.classification == 'source_object' else 'Group'), gap.ident
+    if gap.kind == 'configfile':
+        return 'Configuration file', gap.ident.split('/', 1)[-1]
+    if gap.kind == 'widgetfile':
+        return 'Text file', gap.ident
+    # A profile the export does not hold is as likely one that comes with
+    # the product as a custom one, so it is not called custom.
+    label = 'Capacity profile' if gap.kind == 'customprofile' else kind_one(gap.kind)
+    if gap.name:
+        # The source was asked, and said what it calls this.
+        return label, gap.name
     if gap.kind in ('symptom', 'alert', 'recommendation'):
         # These are identified by an internal id either way, never by a name
         # a person chose.
@@ -271,6 +280,9 @@ def catches(graph: Graph, node: Node) -> List[Catch]:
                else f'Look for groups named exactly {_quoted(groups)}.'),
               'If one is not there, create it. Or go back to the source, export the group as well, and move it too.'])))
 
+    out.extend(_source_catches(name, gaps))
+    out.extend(_file_catches(graph, name, gaps))
+
     if any(note.source_key == node.key for note in graph.ambiguous):
         out.append(Catch(
             'same-name', 'Shares a name with something else',
@@ -287,6 +299,234 @@ def catches(graph: Graph, node: Node) -> List[Catch]:
                   [f'Open {name} on the target and compare it with the source.',
                    'If something is missing, export that as well on the source and move it too.']),
             listed=False))
+    return out
+
+
+def _things(gaps: Sequence[MissingEdge]) -> List[str]:
+    """``the super metric "X"``, ``a symptom it uses``: each thing once."""
+    return list(dict.fromkeys(missing_phrase(gap) for gap in gaps))
+
+
+def _source_catches(name: str, gaps: Sequence[MissingEdge]) -> List[Catch]:
+    """What the source itself said about things the export does not hold.
+
+    Three answers, each with what to do next. They replace "not in this
+    export" only for an export this app downloaded, because only then was
+    there a signed-in source to ask.
+    """
+    out: List[Catch] = []
+    builtin = [gap for gap in gaps if gap.classification == 'source_builtin']
+    if builtin:
+        things = _things(builtin)
+        one = len(things) == 1
+        out.append(Catch(
+            'built-in',
+            'Uses something built in' if one else f'Uses {len(things)} built-in things',
+            (f'It uses {listing(things)}. The source has '
+             + ('it, and it is' if one else 'them, and they are')
+             + ' not in the export because an export holds only content that someone made. '
+             + ('It comes' if one else 'They come')
+             + ' with VCF Operations itself or with a management pack (an add-on). Nothing is '
+               'missing. The target has '
+             + ('it' if one else 'them')
+             + ' too if it runs the same version and the same management packs.'),
+            [missing_thing(gap) + ('Built in on the source',) for gap in builtin],
+            ((f'Check that the target has {things[0]}' if one
+              else f'Check that the target has the {len(things)} built-in things {name} uses'),
+             f'{name} uses ' + ('something that comes' if one else 'things that come')
+             + ' with VCF Operations or a management pack, so the bundle does not carry '
+             + ('it' if one else 'them') + '. The source was asked and has '
+             + ('it' if one else 'them') + '.',
+             [f'After the import, open {name} on the target.',
+              'If it looks complete and works, tick this off.',
+              (f'If something is empty or shows an error, the target does not have {listing(things)}. '
+               'Open Administration, then Integrations, and install the same management packs the '
+               'source has. If the source runs a newer VCF Operations than the target, that can be '
+               'the reason too.')])))
+
+    objects = list(dict.fromkeys(gap.ident for gap in gaps if gap.classification == 'source_object'))
+    if objects:
+        one = len(objects) == 1
+        out.append(Catch(
+            're-pin',
+            'Shows one particular object' if one else f'Shows {len(objects)} particular objects',
+            (f'One of its widgets is fixed to {_quoted(objects)}. The source says that is an object it '
+             'watches, not content, and objects are not moved. The dashboard still moves; that widget '
+             'stays empty until you point it at an object on the target.') if one else
+            (f'Its widgets are fixed to {_quoted(objects)}. The source says those are objects it watches, '
+             'not content, and objects are not moved. The dashboard still moves; those widgets stay '
+             'empty until you point them at objects on the target.'),
+            [('Object', obj, 'An object on the source, not content') for obj in objects],
+            ((f'Point a widget on {name} at {_quoted(objects)} again' if one
+              else f'Point {len(objects)} widgets on {name} at their objects again'),
+             'A widget fixed to one object keeps looking for that same object. On the target it finds '
+             'it only if there is an object of the same kind with the same name.',
+             [f'Open {name} on the target.',
+              (f'Find the widget that showed {_quoted(objects)} on the source. If it is empty, choose '
+               'Edit on the widget.' if one else
+               f'Find the widgets that showed {_quoted(objects)} on the source. For each one that is '
+               'empty, choose Edit on the widget.'),
+              'Pick the matching object on the target from the list, then save.'])))
+
+    gone = [gap for gap in gaps if gap.classification == 'source_gone']
+    if gone:
+        things = _things(gone)
+        one = len(things) == 1
+        out.append(Catch(
+            'gone-on-source',
+            'Uses something deleted on the source' if one
+            else f'Uses {len(things)} things deleted on the source',
+            (f'It uses {listing(things)}, and the source does not have '
+             + ('it' if one else 'them')
+             + ' any more. So this part is already broken on the source, and no export can carry what '
+               'is not there. It still moves, and arrives the same way.'),
+            [missing_thing(gap) + ('Deleted on the source',) for gap in gone],
+            (f'Repair {name}, or accept the gap',
+             f'{name} uses ' + ('something' if one else 'things') + ' the source no longer has, so part '
+             'of it is already broken there and arrives broken.',
+             [f'Open {name} on the target and find what is empty or shows an error.',
+              'Remove that part, or edit it to use something that exists.',
+              'To fix it for good, repair it on the source first, then export and move it again.'])))
+    return out
+
+
+def _file_catches(graph: Graph, name: str, gaps: Sequence[MissingEdge]) -> List[Catch]:
+    """Custom profiles and files a bundle does not hold, without stopping it."""
+    out: List[Catch] = []
+    profiles = [gap for gap in gaps if gap.classification == 'profile_not_carried']
+    if profiles:
+        widgets = list(dict.fromkeys(w for w in (_via_widget(gap.via, ' capacity profile')
+                                                 for gap in profiles) if w))
+        where = (f'Its widget {_quoted(widgets)} shows' if len(widgets) == 1 else
+                 f'Its widgets {_quoted(widgets)} show' if widgets else 'It shows')
+        has = 'customprofile' in graph.complete_types
+        out.append(Catch(
+            'profile-check',
+            'Uses a capacity profile to check',
+            (f'{where} how many more machines of a set size would fit, using a profile that is not one '
+             'of the custom profiles in this export. '
+             + ('Most likely it is one that comes with VCF Operations, such as Average, and nothing '
+                'needs doing. It can also be a custom profile that was deleted on the source.' if has else
+                'This export holds no custom profiles, so the app cannot tell a profile that comes with '
+                'VCF Operations, such as Average, from a custom one that was left out of the export.')
+             + ' The dashboard still moves.'),
+            [('Custom profile', 'A capacity profile it uses', 'Not a custom profile in this export')
+             for _gap in profiles[:1]],
+            (f'Check the capacity numbers on {name}',
+             'It uses a capacity profile that the bundle does not carry. If that profile comes with VCF '
+             'Operations the target has it already; if it was a custom one, the widget stays empty.',
+             [f'After the import, open {name} on the target.',
+              (f'Look at the widget {_quoted(widgets)}.' if len(widgets) == 1 else
+               f'Look at the widgets {_quoted(widgets)}.' if widgets else
+               'Look at the widgets that show remaining capacity.'),
+              'If it shows a number, tick this off.',
+              'If it is empty, a custom profile is missing. On the source, open the Operations menu, then '
+              'Configurations, then Custom Profiles, and note its sizes. Create the same profile on the '
+              'target, switch it on in the policy your objects use, then edit the widget and pick it.'])))
+
+    configs = [gap for gap in gaps if gap.classification == 'config_not_carried']
+    if configs:
+        files = list(dict.fromkeys(gap.ident.split('/', 1)[-1] for gap in configs))
+        one = len(files) == 1
+        widgets = list(dict.fromkeys(w for w in (_via_widget(gap.via, ' metric configuration')
+                                                 for gap in configs) if w))
+        which = (f'the widget {_quoted(widgets)}' if len(widgets) == 1 else
+                 f'the widgets {_quoted(widgets)}' if widgets else 'the widget that shows nothing')
+        repair = ('choose Edit, and under Output Data pick the metrics by hand or choose another metric '
+                  'configuration.')
+        if 'configfile' in graph.complete_types:
+            out.append(Catch(
+                'config-gone',
+                'One widget may show nothing' if one else f'{len(files)} widgets may show nothing',
+                (f'A widget takes its list of metrics from the configuration file {_quoted(files)}, and '
+                 'this export holds the source’s configuration files without that one. So it is most '
+                 'likely already missing on the source, with the widget showing nothing there either.') if one else
+                (f'Widgets take their lists of metrics from the configuration files {_quoted(files)}, and '
+                 'this export holds the source’s configuration files without those. So they are most '
+                 'likely already missing on the source, with the widgets showing nothing there either.'),
+                [('Configuration file', item, 'Not among the exported files') for item in files],
+                (f'Check the widgets on {name}',
+                 'A widget on it reads a configuration file that the source appears not to have any more.',
+                 [f'Open {name} on the target.', f'Find {which}. If it shows nothing, ' + repair])))
+        else:
+            out.append(Catch(
+                'config-unknown',
+                'Uses a configuration file to check' if one else f'Uses {len(files)} configuration files to check',
+                (f'A widget takes its list of metrics from the configuration file {_quoted(files)}. '
+                 'This export holds no configuration files, so the app cannot tell whether that is one '
+                 'every VCF Operations has or one someone made on the source. The dashboard still '
+                 'moves. To bring the file along, make the export again with configuration files '
+                 'ticked, or let the app fetch the export for you.') if one else
+                (f'Widgets take their lists of metrics from the configuration files {_quoted(files)}. '
+                 'This export holds no configuration files, so the app cannot tell whether those are '
+                 'ones every VCF Operations has or ones someone made on the source. The dashboard '
+                 'still moves. To bring the files along, make the export again with configuration '
+                 'files ticked, or let the app fetch the export for you.'),
+                [('Configuration file', item, 'No configuration files in this export') for item in files],
+                (f'Check the widgets on {name}',
+                 'A widget on it reads a configuration file that is not in the bundle. If the target '
+                 'has a file of the same name the widget works; if not, it shows nothing.',
+                 [f'After the import, open {name} on the target.',
+                  f'Find {which}. If it shows its metrics, tick this off.',
+                  ('If it shows nothing, the target does not have the configuration file '
+                   f'{_quoted(files)}. Export it from the source (tick configuration files when you '
+                   'export) and import it, or ' + repair)])))
+
+    texts = list(dict.fromkeys(gap.ident for gap in gaps if gap.classification == 'manual_file'))
+    if texts:
+        one = len(texts) == 1
+        out.append(Catch(
+            'text-file',
+            'Shows a text file you copy by hand' if one else f'Shows {len(texts)} text files you copy by hand',
+            (f'A text widget on it shows the file {_quoted(texts)}, which is kept on the source and is '
+             'not part of an export. The dashboard still moves; that widget is empty until the target '
+             'has the same file.') if one else
+            (f'Text widgets on it show the files {_quoted(texts)}, which are kept on the source and are '
+             'not part of an export. The dashboard still moves; those widgets are empty until the '
+             'target has the same files.'),
+            [('Text file', item, 'Not part of an export') for item in texts],
+            ((f'Copy the text file {_quoted(texts)} to the target' if one
+              else f'Copy {len(texts)} text files to the target'),
+             f'A text widget on {name} shows ' + ('a file' if one else 'files')
+             + ' kept on the source. An export does not carry ' + ('it' if one else 'them') + '.',
+             ['On the source, open the Operations menu, then Configurations, then Configuration Files, '
+              'and open Text Widget Content.',
+              (f'Open {_quoted(texts)} and copy what is in it.' if one
+               else f'Open each of {_quoted(texts)} and copy what is in it.'),
+              'On the target, open the same page, add a file with the same name, paste, and save.',
+              f'Open {name} on the target and check the text widget.'])))
+    return out
+
+
+def _via_widget(via: str, suffix: str) -> str:
+    if via.startswith('widget ') and via.endswith(suffix):
+        return via[len('widget '):-len(suffix)]
+    return ''
+
+
+# The catches for things a bundle cannot hold: said at Review and in the
+# report, so "everything it needs is inside" is never claimed past them.
+OUTSIDE_CODES = ('built-in', 're-pin', 'gone-on-source', 'profile-check', 'config-gone',
+                 'config-unknown', 'text-file')
+
+
+def outside(graph: Graph, keys: Sequence[str]) -> List[str]:
+    """One line per thing the chosen content uses that the bundle does not
+    hold and no export could add: ``Host Hardware: text file "notes.txt"
+    (not part of an export)``."""
+    out: List[str] = []
+    for key in keys:
+        node = graph.nodes.get(key)
+        if node is None:
+            continue
+        for catch in catches(graph, node):
+            if catch.code not in OUTSIDE_CODES:
+                continue
+            for kind, name, why in catch.gone:
+                thing = name[0].lower() + name[1:] if name.startswith(('A ', 'An ')) else f'{kind.lower()} "{name}"'
+                line = f'{object_label(graph, node)}: {thing} ({why[0].lower() + why[1:]})'
+                if line not in out:
+                    out.append(line)
     return out
 
 

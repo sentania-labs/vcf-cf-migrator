@@ -51,6 +51,31 @@ ALERT_CONTENT_TAGS = (
 )
 
 
+# Configuration files: one zip member per file, in a folder that says what the
+# file is for. A file has no signature of its own (it is whatever XML, JSON or
+# text its reader wants), so the folder is the only thing that types it, and it
+# is part of the file's identity on import. These three folder names are the
+# ones real exports use (8.18.7, two 9.0.2 instances and a 9.1.1); the manifest
+# counts exactly the files under them as ``configFiles``. A folder no export on
+# hand has shown is not guessed at: its members stay "carried, not inspected".
+CONFIG_FILE_FOLDERS = {
+    "reskndmetric": "Metric configuration",
+    "topowidget": "Topology widget configuration",
+    "solutionconfig": "Management pack configuration",
+}
+# The descriptions people gave their configuration files, keyed
+# ``<folder>.<file name>``. Scaffolding: narrowed to the files a bundle carries.
+CONFIG_FILE_DESCRIPTIONS = "configfiledescriptions.json"
+
+
+def config_file_folder(name: str) -> str:
+    """The configuration-file folder *name* sits directly under, or ``""``."""
+    folder, sep, rest = name.partition("/")
+    if sep and rest and "/" not in rest and folder in CONFIG_FILE_FOLDERS:
+        return folder
+    return ""
+
+
 # Every zip entry this tool writes carries this timestamp instead of the clock.
 # A zip entry's stored time is not content and no import reads it, but leaving
 # it as "now" means two builds of the same selection differ in bytes, which
@@ -356,6 +381,47 @@ class AlertContentContainer(Container):
         out.append(first_container.close_tags[-1])
         out.append(b"\n")
         return b"".join(out)
+
+
+class ConfigFileContainer(Container):
+    """One configuration file: ``reskndmetric/<name>.xml`` and its siblings.
+
+    The export stores each file as its own member, so the container *is* the
+    document and a rebuild hands back the bytes it was given. Identity is the
+    member name, folder included: two folders can hold a file of the same
+    name, and the folder decides which screen of VCF Operations it lands on.
+    """
+
+    kinds = ("configfile",)
+
+    def __init__(self, member: str, data: bytes):
+        self.member = member
+        self.data = data
+        self.folder = config_file_folder(member)
+        self.file_name = member.split("/", 1)[1]
+
+    def entries(self) -> List[Entry]:
+        return [Entry("configfile", self.member, self.file_name, "", 0, self.data)]
+
+    def rebuild(self, indexes: Sequence[int], carried_names=None) -> bytes:
+        return self.data if 0 in set(indexes) else b""
+
+
+def narrow_config_descriptions(data: bytes, carried_members) -> Optional[bytes]:
+    """``configfiledescriptions.json`` with only the carried files in it, each
+    description copied as the export wrote it. ``None`` when nothing is left
+    or the member is not the ``{"<folder>.<file>": "<text>"}`` object the one
+    export that carries it (8.18.7) writes."""
+    try:
+        text = data.decode("utf-8")
+        members = rawdoc.json_members(text)
+    except (UnicodeDecodeError, RawDocError):
+        return None
+    wanted = {name.replace("/", ".", 1) for name in carried_members}
+    pairs = [(value.key or "", value.raw(text)) for value in members if value.key in wanted]
+    if not pairs:
+        return None
+    return rawdoc.build_object(pairs).encode("utf-8")
 
 
 # ---------------------------------------------------------------------------
@@ -938,6 +1004,11 @@ def discover(members: Dict[str, bytes]) -> Tuple[List[Container], List[str]]:
             continue  # dashboard scaffolding, handled by the bundle writer
         if name == "configuration.json" or MARKER_RE.match(name):
             continue  # the manifest and the marker, both written by the builder
+        if config_file_folder(name):
+            containers.append(ConfigFileContainer(name, data))
+            continue
+        if name == CONFIG_FILE_DESCRIPTIONS:
+            continue  # configuration file scaffolding, narrowed by the bundle writer
         if name == DashboardsContainer.INNER:
             # The dashboard document as a bare top-level member, which a UI
             # export can write; read_export lists it, so it is read here.
@@ -982,6 +1053,20 @@ def discover(members: Dict[str, bytes]) -> Tuple[List[Container], List[str]]:
                 containers.append(XmlElementContainer(name, data, "ViewDef", "view",
                                                       name_path="Title"))
                 continue
+            if b"<customProfileContent" in data[:400]:
+                # ``customprofiles.xml``: <customProfileContent><CustomProfiles>
+                # <CustomProfile name= profileId= ...>. The root is what is
+                # matched: policies.xml names profiles in a CustomProfile
+                # element of its own, by reference.
+                try:
+                    container = XmlElementContainer(name, data, "CustomProfile", "customprofile",
+                                                    id_attr="profileId", name_attr="name")
+                except RawDocError:
+                    unknown.append(name)
+                    continue
+                if container.container.elements:
+                    containers.append(container)
+                    continue
             unknown.append(name)
             continue
         if lower.endswith(".json"):
@@ -1051,6 +1136,8 @@ def _normalise_xml(data: bytes):
 
 def _normalise_member(name: str, data: bytes):
     """One zip member reduced to something two exports can be compared on."""
+    if config_file_folder(name):
+        return data  # a configuration file is carried whole, whatever it holds
     if name.lower().endswith(".zip") or name.startswith("dashboards/"):
         with zipfile.ZipFile(io.BytesIO(data)) as zf:
             return {n: _normalise_member(n, zf.read(n))

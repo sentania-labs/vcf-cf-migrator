@@ -16,6 +16,8 @@ allowed. Three spellings, all case-insensitive on the identifier:
 Custom groups and outbound settings carry no uuid on any corpus export, so
 they are named the way the export names them
 (``customgroup:Prod Clusters``, ``outboundsetting:StandardEmailPlugin/relay``).
+A configuration file is named by where the export keeps it
+(``configfile:reskndmetric/sampleScoreboard.xml``).
 
 A line that matches nothing is refused: continuing would write a bundle
 quietly missing what the admin asked for.
@@ -138,7 +140,7 @@ def match_line(graph: Graph, line: str) -> List[str]:
         if head in {n.kind for n in graph.nodes.values()} or head in (
                 "dashboard", "view", "supermetric", "customgroup", "symptom",
                 "alert", "recommendation", "report", "notificationrule",
-                "notificationtemplate", "outboundsetting"):
+                "notificationtemplate", "outboundsetting", "customprofile", "configfile"):
             kind, ident = head, tail
     owner = ""
     if "@" in ident and (kind == "dashboard" or kind is None):
@@ -385,7 +387,8 @@ def content_kind_label(kind: str) -> str:
             'notificationrule': 'notification rules', 'notificationtemplate': 'notification templates',
             'outboundsetting': 'outbound settings', 'dashboard': 'dashboards', 'view': 'views',
             'symptom': 'symptoms', 'alert': 'alerts', 'report': 'reports',
-            'recommendation': 'recommendations'}.get(kind, kind)
+            'recommendation': 'recommendations', 'customprofile': 'custom profiles',
+            'configfile': 'configuration files'}.get(kind, kind)
 
 def ownership_messages(graph: Graph, selection: Selection, target_user='admin', keep_ownership=False):
     dashboards = [graph.nodes[k] for k in selection.keys
@@ -458,6 +461,12 @@ def render(graph: Graph, selection: Selection, target_user='admin', keep_ownersh
         if binding_lines:
             lines.append(f"Target requirements for dashboard {object_label(graph, node)}:")
             lines.extend('  ' + line for line in binding_lines)
+    selected_profiles = [object_label(graph, graph.nodes[k]) for k in selection.keys
+                         if graph.nodes[k].kind == 'customprofile']
+    if selected_profiles:
+        lines.append('Switch on these custom profiles in a policy on the target: '
+                     + ', '.join(selected_profiles)
+                     + '. A custom profile does nothing until a policy uses it.')
     selected_metrics = [object_label(graph, graph.nodes[k]) for k in selection.keys if graph.nodes[k].kind == 'supermetric']
     if selected_metrics:
         lines.append('Enable these super metrics in a policy on the target: ' + ', '.join(selected_metrics)

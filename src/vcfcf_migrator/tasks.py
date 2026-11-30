@@ -121,6 +121,7 @@ def build_tasks(graph: Graph, selection, keep_ownership: bool = False, target_us
     all_dashboards = [n for n in nodes if n.kind == 'dashboard']
     metrics = [n for n in nodes if n.kind == 'supermetric']
     groups = [n for n in nodes if n.kind == 'customgroup']
+    profiles = [n for n in nodes if n.kind == 'customprofile']
     out: List[Task] = []
 
     if keep_ownership and dashboards:
@@ -187,6 +188,36 @@ def build_tasks(graph: Graph, selection, keep_ownership: bool = False, target_us
              'use, ask whoever looks after the target before changing the others.']
             + on_source[:12],
             know=(f'{count} arrives switched off' if len(metrics) == 1 else f'{count} arrive switched off')))
+
+    if profiles:
+        count = plural(len(profiles), 'custom profile')
+        on_source = []
+        for node in profiles:
+            uses = [(graph.policy_names.get(policy, ''), kind)
+                    for policy, kind in graph.profile_policies.get(node.ident, [])]
+            uses = list(dict.fromkeys(f'{policy} (for {kind})' if kind else policy
+                                      for policy, kind in uses if policy))
+            if uses:
+                on_source.append(f'On the source, {object_label(graph, node)} was switched on in the '
+                                 f'{"policy" if len(uses) == 1 else "policies"} {listing(uses)}.')
+        one = len(profiles) == 1
+        out.append(Task(
+            'profile', f'Switch on {count}',
+            'A custom profile does nothing until a policy uses it. Until then, the widgets that show '
+            'how many more machines of that size would fit stay empty.',
+            ['In VCF Operations on the target, open the Operations menu, then Configurations, then '
+             'Policy Definition.',
+             'Select Default Policy and choose Edit. (A policy is the set of rules VCF Operations applies '
+             'to your objects.)',
+             'Open Capacity, then choose the kind of object the numbers are worked out for, such as '
+             'Cluster Compute Resource.',
+             # Every one is named: this list is the only place the person can
+             # read which profiles to tick.
+             f'Under Custom Profile, tick {listing([object_label(graph, n) for n in profiles])}. Save.',
+             'The numbers appear after the next capacity calculation, which can take until the next day.']
+            + on_source,
+            know=(f'{count} does nothing until a policy uses it' if one
+                  else f'{count} do nothing until a policy uses them')))
 
     if groups:
         own = [(n, [graph.policy_names.get(r.ident, '') for r in n.refs if r.kind == 'policy'])
@@ -397,6 +428,12 @@ def report_blocks(graph: Graph, selection, tasks: Sequence[Task], bundle_name: s
                     f'does not record what {"it needs" if len(unfinished) == 1 else "they need"}, so that '
                     'could not be checked.')
     out.append(Block('text', checked + ' The check used the export only. The target was not looked at.'))
+
+    outside = _insight.outside(graph, selection.keys)
+    if outside:
+        out.append(Block('heading', f'Used, and not something a bundle can carry ({len(outside)})'))
+        out.append(Block('list', items=outside))
+        out.append(Block('muted', 'What to do about each is on the checklist.'))
 
     if kept:
         out.append(Block('heading', 'Kept in against the usual advice'))

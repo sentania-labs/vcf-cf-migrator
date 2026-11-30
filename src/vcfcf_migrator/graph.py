@@ -38,7 +38,20 @@ notificationrule to group     name           condition ``ResourceID``, any shape
 notificationrule to outbound  name           rule ``PluginID``
 notificationrule to template  name           ``ruleNameToTemplateNameMap``
 report to view, dashboard     uuid           section ``ContentKey``
+dashboard to customprofile    uuid           a metric key in the widget subtree
+view to customprofile         uuid           column ``attributeKey``
+dashboard to configfile       file name      widget ``config.resInteractionMode``
 ============================  =============  =====================================
+
+The last three were added from real exports. A custom profile is addressed
+through its capacity metric, ``Profiles|capacityRemainingProfile_<uuid>``: a
+widget writes it in ``metricKey`` and a view in a column's ``attributeKey``,
+and the uuid is the profile's ``profileId`` in ``customprofiles.xml``. A
+widget names its metric configuration file in ``config.resInteractionMode``,
+by file name without the extension, and the file is
+``reskndmetric/<name>.xml``. A Text Display widget's ``config.locationFile``
+is read too, but no export on hand sets it or carries the file it would name,
+so it is reported for the person to carry by hand and never resolved.
 
 Seven are named in the spec's scope section. The rest are here because the
 corpus carries them, and leaving one out lets a closed selection still produce
@@ -96,6 +109,12 @@ from vcfcf_migrator.containers import Container
 # sibling shape slip past three times running.
 SM_REF_RE = re.compile(r"sm_([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
                        r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12})")
+# The capacity metric a custom profile produces. A metric key again, so matched
+# inside a value and nowhere else.
+PROFILE_REF_RE = re.compile(r"Profiles\|capacityRemainingProfile_([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-"
+                            r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})")
+# Where a widget's metric configuration file lives in an export.
+METRIC_CONFIG_FOLDER = "reskndmetric"
 
 # Fields that hold prose, not references. These exports quote another object's
 # uuid in a description ("Companion to X (UUID ...)"), and reading that as a
@@ -120,7 +139,7 @@ GROUP_RULE_TYPE = "RelationshipRule"
 KIND_ORDER = [
     "dashboard", "view", "supermetric", "customgroup", "symptom", "alert",
     "recommendation", "report", "notificationrule", "notificationtemplate",
-    "outboundsetting",
+    "outboundsetting", "customprofile", "configfile",
 ]
 
 
@@ -208,12 +227,19 @@ class Note:
 
 @dataclass(frozen=True)
 class MissingEdge:
-    """An unresolved reference and its offline classification."""
+    """An unresolved reference and its classification.
+
+    The classification is worked out from the export alone, and replaced by
+    the source's own answer when the export was downloaded and the source was
+    asked (``apply_source_answers``): ``source_builtin``, ``source_object`` or
+    ``source_gone``. *name* is what the source calls the thing, when it said.
+    """
     source_key: str
     kind: str
     ident: str
     via: str
     classification: str = 'blocking'
+    name: str = ''
 
 
 @dataclass
@@ -239,6 +265,14 @@ class Graph:
     metric_kinds: Dict[str, List[str]] = field(default_factory=dict)
     policy_data_available: bool = False
     policy_file_present: bool = False
+    # custom profile id -> [(source policy id, the kind of object it is used for)]
+    profile_policies: Dict[str, List[tuple]] = field(default_factory=dict)
+    # Kinds whose member is in the export with the count the manifest gives.
+    complete_types: set = field(default_factory=set)
+    # What the source said about references the export does not satisfy:
+    # how many were asked about, and whether the asking stopped early.
+    source_asked: int = 0
+    source_unanswered: int = 0
     dashboard_bindings: Dict[str, List[dict]] = field(default_factory=dict)
     missing: List[MissingEdge] = field(default_factory=list)
     # By-name references that several different objects answer to; every match
@@ -425,7 +459,11 @@ def _resolve_index(nodes: Dict[str, Node]) -> Dict[Tuple[str, str], List[str]]:
     """
     index: Dict[Tuple[str, str], List[str]] = {}
     for node in nodes.values():
-        for identifier in (node.ident, node.uuid, node.name):
+        identifiers = [node.ident, node.uuid, node.name]
+        if node.kind == "configfile" and "." in node.name:
+            # A widget names its configuration file without the extension.
+            identifiers.append(node.ident.rsplit(".", 1)[0])
+        for identifier in identifiers:
             if not identifier:
                 continue
             keys = index.setdefault((node.kind, identifier), [])
@@ -532,6 +570,32 @@ def _sm_refs_in(values, where: str, skip_ident: str = "", skip_name: str = "") -
             out.append(Ref("supermetric", name,
                            f'{where} Super Metric|@supermetric:"<name>"'))
     return out
+
+
+def _profile_refs_in(values, where: str) -> List[Ref]:
+    """Custom profile references inside the given *values*: the capacity
+    metric key ``Profiles|capacityRemainingProfile_<profileId>``."""
+    out: List[Ref] = []
+    seen = set()
+    for value in values:
+        for match in PROFILE_REF_RE.finditer(value):
+            ident = match.group(1)
+            if ident not in seen:
+                seen.add(ident)
+                out.append(Ref("customprofile", ident, where, uuid_only=True))
+    return out
+
+
+def _own_strings(widget):
+    """A widget's own string values, without the widgets nested inside it:
+    those are walked as widgets in their own right."""
+    def strip(value):
+        if isinstance(value, dict):
+            return {k: strip(v) for k, v in value.items() if k != 'widgets'}
+        if isinstance(value, list):
+            return [strip(v) for v in value]
+        return value
+    return [v for _k, v in _json_strings(strip(widget))]
 
 
 def _resource_names(node, where: str, unhandled: List[str]) -> List[str]:
@@ -822,6 +886,29 @@ def _dashboard_refs(raw: bytes, unhandled: List[str], resource_entries=None) -> 
                     add_group(name, "widget resource scope, by name", optional=not any(
                         isinstance(k, str) and "Container" in k for k in kinds))
             metric_values.extend(v for _k, v in _json_strings(widget))
+            for ref in _profile_refs_in(_own_strings(widget),
+                                        f"widget {widget_name} capacity profile"):
+                if ref not in out:
+                    out.append(ref)
+            # The metric configuration a widget reads its list of metrics
+            # from, by file name without the extension. Null on most widgets.
+            metric_config = config.get("resInteractionMode")
+            if isinstance(metric_config, str) and metric_config.strip():
+                ref = Ref("configfile", f"{METRIC_CONFIG_FOLDER}/{metric_config.strip()}",
+                          f"widget {widget_name} metric configuration")
+                if ref not in out:
+                    out.append(ref)
+            elif metric_config is not None and not isinstance(metric_config, str):
+                unhandled.append("dashboard: a widget metric configuration written as "
+                                 f"{type(metric_config).__name__}, which this tool does not read")
+            # A Text Display widget can show a file kept on the server. Empty
+            # on every export seen, and no export carries such a file, so the
+            # name is passed on for the person to carry by hand.
+            text_file = config.get("locationFile") if widget.get("type") == "TextDisplay" else None
+            if isinstance(text_file, str) and text_file.strip():
+                ref = Ref("widgetfile", text_file.strip(), f"widget {widget_name} text file")
+                if ref not in out:
+                    out.append(ref)
 
     if "widgets" not in doc:
         unhandled.append("dashboard: a document with no widgets key")
@@ -843,11 +930,15 @@ def _dashboard_refs(raw: bytes, unhandled: List[str], resource_entries=None) -> 
 
 
 def _view_refs(raw: bytes) -> List[Ref]:
-    return _sm_refs_in([v for _n, v in _xml_strings(_xml(raw))], "column attributeKey")
+    values = [v for _n, v in _xml_strings(_xml(raw))]
+    return (_sm_refs_in(values, "column attributeKey")
+            + _profile_refs_in(values, "column capacity profile"))
 
 
 def _symptom_refs(raw: bytes) -> List[Ref]:
-    return _sm_refs_in([v for _n, v in _xml_strings(_xml(raw))], "symptom Condition key")
+    values = [v for _n, v in _xml_strings(_xml(raw))]
+    return (_sm_refs_in(values, "symptom Condition key")
+            + _profile_refs_in(values, "symptom capacity profile"))
 
 
 def _supermetric_refs(raw: bytes, self_ident: str, self_name: str = "") -> List[Ref]:
@@ -865,7 +956,8 @@ def _supermetric_refs(raw: bytes, self_ident: str, self_name: str = "") -> List[
         # rather than silently finding no dependencies at all.
         values = [v for _k, v in _json_strings(doc)] if doc is not None else []
         return _sm_refs_in(values, "formula", self_ident, self_name)
-    return _sm_refs_in([formula], "formula", self_ident, self_name)
+    return (_sm_refs_in([formula], "formula", self_ident, self_name)
+            + _profile_refs_in([formula], "formula capacity profile"))
 
 
 def _customgroup_refs(raw: bytes, unhandled: List[str]) -> List[Ref]:
@@ -1033,7 +1125,8 @@ def _build_graph(members: Dict[str, bytes]) -> Graph:
     # Presence of a type and a matching manifest count supports an offline
     # inference, not proof that the source export is complete.
     complete_types = set()
-    for kind, count_key in (('view', 'views'), ('dashboard', 'dashboards')):
+    for kind, count_key in (('view', 'views'), ('dashboard', 'dashboards'),
+                            ('customprofile', 'customProfiles'), ('configfile', 'configFiles')):
         relevant = [c for c in found if kind in c.kinds]
         actual = sum(len(c.entries()) for c in relevant)
         if relevant and isinstance(manifest.get(count_key), int) and manifest[count_key] == actual:
@@ -1046,7 +1139,9 @@ def _build_graph(members: Dict[str, bytes]) -> Graph:
                      items=declared_dashboards, reason=runlog.prose(problem))
         raise IncompleteExport(problem, _hollow.declared_dashboards(manifest) or 0,
                                declared_dashboards)
-    graph = Graph(containers=found, unknown_members=unknown)
+    graph = Graph(containers=found, unknown_members=unknown, complete_types=complete_types)
+    file_descriptions = _json(members.get(_containers.CONFIG_FILE_DESCRIPTIONS, b''))
+    file_descriptions = file_descriptions if isinstance(file_descriptions, dict) else {}
     mappings = _json(members.get("usermappings.json", b""))
     if isinstance(mappings, dict):
         users = mappings.get("users") or []
@@ -1088,7 +1183,8 @@ def _build_graph(members: Dict[str, bytes]) -> Graph:
         for policy in policy_root.iter():
             if policy.tag.split('}')[-1].lower() != 'policy':
                 continue
-            ident = policy.get('id') or policy.get('uuid') or ''
+            # A real export identifies a policy by ``key``.
+            ident = policy.get('key') or policy.get('id') or policy.get('uuid') or ''
             name = policy.get('name') or policy.findtext('Name') or ident
             if not ident:
                 continue
@@ -1098,6 +1194,16 @@ def _build_graph(members: Dict[str, bytes]) -> Graph:
                 if (metric.tag.split('}')[-1].lower() == 'supermetric'
                         and (metric.get('enabled') or '').lower() == 'true' and metric.get('id')):
                     graph.metric_policies.setdefault(metric.get('id'), []).append(ident)
+            # <PolicySettings adapterKind= resourceKind=><CustomProfileSettings>
+            # <CustomProfile profileId=>: the kind of object a policy works
+            # the profile out for, which is where it is switched on.
+            for settings in policy.iter():
+                object_kind = settings.get('resourceKind') or ''
+                for profile in ([] if settings.tag.split('}')[-1] != 'PolicySettings' else settings.iter()):
+                    if profile.tag.split('}')[-1] == 'CustomProfile' and profile.get('profileId'):
+                        uses = graph.profile_policies.setdefault(profile.get('profileId'), [])
+                        if (ident, object_kind) not in uses:
+                            uses.append((ident, object_kind))
     dashboard_docs = {}
     for container in found:
         runlog.detail("container.found", member=container.member,
@@ -1113,7 +1219,18 @@ def _build_graph(members: Dict[str, bytes]) -> Graph:
                   if isinstance(container, _containers.DashboardsContainer) else None)
         resource_entries = tables['resource'] if tables is not None else None
         for entry in container.entries():
-            description, modified = _display_metadata(entry.raw)
+            if entry.kind == 'configfile':
+                # The file is whatever its reader wants; nothing in it is a
+                # description. What it is for comes from its folder.
+                described = file_descriptions.get(entry.ident.replace('/', '.', 1))
+                description = ' '.join(described.split()) if isinstance(described, str) else ''
+                modified = ''
+            else:
+                description, modified = _display_metadata(entry.raw)
+            if entry.kind == 'customprofile' and not description:
+                profile_el = _xml(entry.raw)
+                described = profile_el.get('Description') if profile_el is not None else ''
+                description = ' '.join((described or '').split())
             node = Node(kind=entry.kind, ident=entry.ident, name=entry.name,
                         uuid=entry.uuid, member=container.member, index=entry.index,
                         owner=entry.owner, description=description, modified=modified)
@@ -1206,10 +1323,7 @@ def _build_graph(members: Dict[str, bytes]) -> Graph:
                 # two. Membership is checked against a set rather than by
                 # scanning the list, which on a 430-object export with 201
                 # such edges is the difference between linear and quadratic.
-                classification = ('target_binding' if node.kind == 'dashboard' and ref.kind == 'customgroup'
-                                  else 'inferred_dangling' if node.kind == 'dashboard'
-                                  and ref.kind in complete_types
-                                  and ref.kind in ('view', 'dashboard') else 'blocking')
+                classification = _classify_miss(node, ref, complete_types)
                 gap = MissingEdge(node.key, ref.kind, ref.ident, ref.via, classification)
                 if not ref.optional and gap not in seen_gaps:
                     seen_gaps.add(gap)
@@ -1266,6 +1380,86 @@ def _build_graph(members: Dict[str, bytes]) -> Graph:
                 unhandled_shapes=len(graph.unhandled),
                 unknown_members=len(graph.unknown_members))
     return graph
+
+
+def _classify_miss(node: Node, ref: Ref, complete_types) -> str:
+    """What an unresolved reference means, from the export alone."""
+    if ref.kind == 'widgetfile':
+        # No export carries a text widget's file, so no export can settle it.
+        return 'manual_file'
+    if ref.kind == 'customprofile':
+        # Every instance has profiles that are not custom (Average is one),
+        # and an export never carries those. Nothing in an export tells such
+        # a profile from a custom one that was left out or deleted, and an
+        # instance with no custom profiles exports no member at all, so
+        # refusing here would refuse a bundle no export could ever satisfy.
+        return 'profile_not_carried'
+    if ref.kind == 'configfile':
+        # An export that carries configuration files carries all of them, so
+        # one it does not hold is already missing on the source. An export
+        # with none was not asked for them, and then nothing says whether the
+        # file is the person's own or one every instance has. Either way it is
+        # said, with what to do, and a bundle is not refused over it: the
+        # evidence for this field is one published dashboard, which is enough
+        # to follow it and not enough to stop someone's work on it.
+        return 'config_not_carried'
+    if node.kind == 'dashboard' and ref.kind == 'customgroup':
+        return 'target_binding'
+    if node.kind == 'dashboard' and ref.kind in complete_types and ref.kind in ('view', 'dashboard'):
+        return 'inferred_dangling'
+    return 'blocking'
+
+
+# Which unresolved references the source can be asked about, and what each
+# answer becomes. ``builtin``: the source has it and an export of custom
+# content left it out. ``object``: it is an object on the source, not content.
+# ``gone``: the source does not have it either.
+SOURCE_VERDICTS = {'builtin': 'source_builtin', 'object': 'source_object', 'gone': 'source_gone'}
+ASKABLE_KINDS = ('supermetric', 'customprofile', 'customgroup', 'symptom', 'alert', 'recommendation')
+_ASKABLE_CLASSES = ('blocking', 'target_binding', 'profile_not_carried')
+
+
+def unresolved_references(graph: Graph) -> List[Tuple[str, str]]:
+    """``(kind, identifier)`` for each reference the export does not satisfy
+    that a signed-in source could explain, once each, in the order found."""
+    out: List[Tuple[str, str]] = []
+    for gap in graph.missing:
+        if gap.kind in ASKABLE_KINDS and gap.classification in _ASKABLE_CLASSES \
+                and (gap.kind, gap.ident) not in out:
+            out.append((gap.kind, gap.ident))
+    return out
+
+
+def apply_source_answers(graph: Graph, answers: Dict[Tuple[str, str], Tuple[str, str]],
+                         asked: int = 0, unanswered: int = 0) -> int:
+    """Replace the offline guess with what the source said.
+
+    *answers* maps ``(kind, identifier)`` to ``(verdict, name)``, the verdict
+    being a key of ``SOURCE_VERDICTS``. A reference with no answer keeps its
+    offline classification, so a lookup that failed or was never made changes
+    nothing. Returns how many edges were reclassified.
+    """
+    changed = 0
+    rewritten: List[MissingEdge] = []
+    for gap in graph.missing:
+        answer = answers.get((gap.kind, gap.ident))
+        if (answer and answer[0] in SOURCE_VERDICTS and gap.kind in ASKABLE_KINDS
+                and gap.classification in _ASKABLE_CLASSES):
+            gap = MissingEdge(gap.source_key, gap.kind, gap.ident, gap.via,
+                              SOURCE_VERDICTS[answer[0]], answer[1] or '')
+            changed += 1
+            source = graph.nodes.get(gap.source_key)
+            runlog.detail("ref.source_answer", wants=gap.kind, ident=gap.ident,
+                          kind=source.kind if source else "", name=source.name if source else "",
+                          verdict=answer[0], reason=missing_reason(gap))
+        if gap not in rewritten:
+            rewritten.append(gap)
+    graph.missing = rewritten
+    graph._missing_index_size = -1
+    graph.source_asked, graph.source_unanswered = asked, unanswered
+    runlog.info("graph.source_answers", asked=asked, answered=len(answers),
+                unanswered=unanswered, reclassified=changed)
+    return changed
 
 
 def _navigation_widget_gaps(graph, docs, uuid_index):
@@ -1453,6 +1647,24 @@ def missing_reason(gap: MissingEdge) -> str:
         return runlog.prose('this Container object is not in the custom groups export; the dashboard may stay loading unless the target has it')
     if gap.classification == 'inert':
         return runlog.prose('this navigation widget reference is inert; the affected link or selection may not work')
+    if gap.classification == 'source_builtin':
+        return runlog.prose('the source has it, and an export of custom content leaves it out, so it comes '
+                            'with VCF Operations or a management pack; the target needs the same one')
+    if gap.classification == 'source_object':
+        return runlog.prose('the source says this is an object, not content; objects are not moved, so '
+                            'the widget has to be pointed at an object on the target')
+    if gap.classification == 'source_gone':
+        return runlog.prose('the source does not have it either, so what uses it is already broken there')
+    if gap.classification == 'manual_file':
+        return runlog.prose('a text widget shows a file kept on the source; an export does not carry '
+                            'that file, so it has to be added on the target by hand')
+    if gap.classification == 'profile_not_carried':
+        return runlog.prose('this capacity profile is not among the custom profiles in this export; it '
+                            'comes with VCF Operations, was left out of the export, or was deleted on the source')
+    if gap.classification == 'config_not_carried':
+        return runlog.prose('the widget names a configuration file this export does not hold; if the '
+                            'export holds configuration files it is already missing on the source, and '
+                            'if it holds none, export them as well; the widget may show nothing')
     if gap.kind in NOT_A_DEPENDENCY:
         return runlog.prose(NOT_A_DEPENDENCY[gap.kind])
     if gap.kind == 'dashboard widget':
@@ -1501,11 +1713,35 @@ def human_missing_line(graph: Graph, gap: MissingEdge) -> str:
         subject = f'Report {source}: a required view is missing from the export'
     elif gap.kind == 'policy':
         subject = f'{source}: check the policy assignment on the target'
+    elif gap.kind == 'widgetfile':
+        return (f'{source}: a text widget shows the file {gap.ident}, which an export does not carry. '
+                'Add that file on the target by hand.')
     else:
         kind = {'supermetric': 'super metric', 'customgroup': 'custom group',
-                'outboundsetting': 'outbound setting', 'notificationtemplate': 'notification template'}.get(gap.kind, gap.kind)
+                'outboundsetting': 'outbound setting', 'notificationtemplate': 'notification template',
+                'customprofile': 'custom profile', 'configfile': 'configuration file'}.get(gap.kind, gap.kind)
         name = (f' {gap.ident}' if gap.kind == 'supermetric' and not _UUID_SHAPE.match(gap.ident) else '')
+        if gap.kind == 'configfile':
+            name = ' ' + gap.ident.split('/', 1)[-1]
+        if gap.name:
+            name = ' ' + gap.name
         subject = f'{source}: a required {kind}{name} is missing from the export'
+    if gap.classification == 'source_builtin':
+        return (subject + '. The source has it, so it comes with VCF Operations or a management pack. '
+                'Check that the target has it too.')
+    if gap.classification == 'source_object':
+        return (subject + '. The source says it is an object, not content. Point the widget at an '
+                'object on the target.')
+    if gap.classification == 'source_gone':
+        return subject + '. The source does not have it either, so this is already broken there.'
+    if gap.classification == 'profile_not_carried':
+        return (subject + '. If it is a profile that comes with VCF Operations, nothing needs doing. '
+                'Otherwise create it on the target.')
+    if gap.classification == 'config_not_carried':
+        if 'configfile' in graph.complete_types:
+            return subject + '. It is most likely already missing on the source. Check the widget on the target.'
+        return (subject + '. This export holds no configuration files: export them as well, or check '
+                'the widget on the target.')
     if gap.classification == 'inferred_dangling':
         return subject + '. This may already be missing on the source. This is an inference; the export may be incomplete. Check the source and target.'
     if gap.classification == 'inert':

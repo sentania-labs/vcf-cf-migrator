@@ -48,6 +48,8 @@ MANIFEST_KEYS = {
     "notificationrule": "notificationRules",
     "notificationtemplate": "payloadTemplates",
     "outboundsetting": "outboundSettings",
+    "customprofile": "customProfiles",
+    "configfile": "configFiles",
 }
 
 
@@ -78,10 +80,12 @@ class BuildResult:
 def post_import_checklist(graph, selection):
     metrics = [graph.nodes[k] for k in selection.keys if graph.nodes[k].kind == 'supermetric']
     groups = [graph.nodes[k] for k in selection.keys if graph.nodes[k].kind == 'customgroup']
-    if not metrics and not groups:
+    profiles = [graph.nodes[k] for k in selection.keys if graph.nodes[k].kind == 'customprofile']
+    if not metrics and not groups and not profiles:
         return ''
     lines = ['Policy detail from the source', '',
-             'Policies are not included. Check policy assignments and enable super metrics on the target.']
+             'Policies are not included. Check policy assignments, enable super metrics and switch on '
+             'custom profiles on the target.']
     for node in metrics:
         kinds = graph.metric_kinds.get(node.ident, [])
         policies = graph.metric_policies.get(node.ident, [])
@@ -105,6 +109,16 @@ def post_import_checklist(graph, selection):
                       '  Source policy: ' + (', '.join(graph.policy_names.get(p, f'Unknown policy (ID: {p})') for p in policies)
                                              if policies else 'not specified'),
                       '  Check its policy assignment on the target.'])
+    for node in profiles:
+        uses = graph.profile_policies.get(node.ident, [])
+        used = ', '.join(dict.fromkeys(
+            graph.policy_names.get(policy, policy) + (f' (for {kind})' if kind else '')
+            for policy, kind in uses))
+        lines.extend(['', f'Custom profile: {object_label(graph, node)}',
+                      '  Used by source policies: ' + (used or (
+                          'none found in policies.xml' if graph.policy_data_available
+                          else 'source policy data unavailable')),
+                      '  It does nothing until a policy on the target uses it.'])
     return '\n'.join(lines) + '\n'
 
 def _entry_key(kind: str, ident: str, owner: str) -> str:
@@ -553,6 +567,18 @@ def _build_bundle(members: Dict[str, bytes], member_order: Sequence[str], graph:
                              "documents themselves are copied byte for byte"))
         if data:
             written[container.member] = data
+
+    # The descriptions people gave their configuration files travel with the
+    # files that are carried, and only with those.
+    carried_files = [name for name in written if _containers.config_file_folder(name)]
+    descriptions = members.get(_containers.CONFIG_FILE_DESCRIPTIONS)
+    if carried_files and descriptions is not None:
+        narrowed = _containers.narrow_config_descriptions(descriptions, carried_files)
+        if narrowed is not None:
+            written[_containers.CONFIG_FILE_DESCRIPTIONS] = narrowed
+            runlog.detail("scaffolding.narrowed", member=_containers.CONFIG_FILE_DESCRIPTIONS,
+                          bytes=len(narrowed),
+                          reason=runlog.prose("narrowed to the configuration files the bundle carries"))
 
     if marker and marker in members:
         written[marker] = members[marker]

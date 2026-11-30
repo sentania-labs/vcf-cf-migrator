@@ -5,6 +5,14 @@ made the window six steps (one image per screen, today's app above the new
 one). Sheets 16 to 18 show three fixes made after an independent walk of that
 change: the change as it was walked above, the fix below at both window sizes.
 
+`source-deps/` holds a before-and-after picture of each screen changed when
+custom profiles and configuration files became content the app follows, and
+the source download learned to carry on without a content type and to ask the
+source about what an export leaves out (today's app above, the change below,
+both on the same invented export). Sheets 03 to 05 use a stand-in VCF
+Operations that refuses custom profiles and answers three questions; sheet 06
+is the same rows on an invented export of 2,511 things.
+
 `design/` is why this tool is the way it is: the pass-through contract, the
 evidence from importing bundles into a live instance, the reasoning behind
 dropping version handling, and the release log. `reviews/` holds the review
