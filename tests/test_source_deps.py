@@ -122,6 +122,64 @@ def test_a_view_reaches_a_custom_profile_through_a_column():
     assert [(r.kind, r.ident, r.uuid_only) for r in refs] == [('customprofile', MEDIUM, True)]
 
 
+def _metric_config(*keys) -> bytes:
+    """A metric configuration in the shape real exports write it."""
+    metrics = ''.join(f'<Metric attrkey="{key}" label="" unit="" yellow="50" orange="75" red="90" />'
+                      for key in keys)
+    return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><AdapterKinds><AdapterKind '
+            f'adapterKindKey="VMWARE"><ResourceKind resourceKindKey="HostSystem">{metrics}'
+            '</ResourceKind></AdapterKind></AdapterKinds>').encode()
+
+
+def test_a_metric_configuration_brings_the_super_metric_and_profile_it_lists():
+    """Review finding on the pull request: a carried configuration file that
+    lists a super metric left that super metric behind, and nothing said so."""
+    headroom, large = demo_export.S['headroom'], demo_export.PROFILES['large']
+    members = _members(extra={'reskndmetric/host-kpis.xml': _metric_config(
+        'cpu|usage_average', f'Super Metric|sm_{headroom}', f'Profiles|capacityRemainingProfile_{large}')})
+    graph = _graph.build_graph(members)
+    config = 'configfile:reskndmetric/host-kpis.xml'
+    assert graph.edges[config] == [f'supermetric:{headroom}', f'customprofile:{large}']
+    # Through the dashboard that uses the file, and on its own.
+    for picked in ([HARDWARE], [config]):
+        closed = _selection.close(graph, picked)
+        assert f'supermetric:{headroom}' in closed.keys and f'customprofile:{large}' in closed.keys
+    # An ordinary metric is not a reference, and the other files are not read for any.
+    assert graph.edges['configfile:reskndmetric/cluster-kpis.xml'] == []
+    other = _members(extra={'solutionconfig/maintenance_windows.xml': _metric_config(
+        f'Super Metric|sm_{headroom}')})
+    assert _graph.build_graph(other).edges['configfile:solutionconfig/maintenance_windows.xml'] == []
+
+
+def test_a_metric_configuration_that_lists_a_super_metric_the_export_lacks_stops_the_bundle():
+    """The same answer a view column gets: the bundle would carry a file
+    that names something it does not hold."""
+    absent = '50000404-0000-4000-8000-000000000404'
+    graph = _graph.build_graph(_members(extra={
+        'reskndmetric/host-kpis.xml': _metric_config(f'Super Metric|sm_{absent}')}))
+    config = 'configfile:reskndmetric/host-kpis.xml'
+    gap = graph.missing_for(config)[0]
+    assert (gap.kind, gap.ident, gap.classification) == ('supermetric', absent, 'blocking')
+    with pytest.raises(_selection.MissingDependency):
+        _selection.refuse_missing_dependencies(graph, _selection.close(graph, [HARDWARE]))
+    assert HARDWARE in _insight.build(graph).blocked
+
+
+def test_a_metric_configuration_that_is_not_xml_is_carried_and_said_to_be_unread(tmp_path):
+    members = _members(extra={'reskndmetric/host-kpis.xml': b'not xml at all'})
+    graph = _graph.build_graph(members)
+    config = 'configfile:reskndmetric/host-kpis.xml'
+    assert graph.edges[config] == []
+    assert any('metric configuration: a file that is not XML' in note.text for note in graph.notes_for(config))
+    assert 'unread' in [c.code for c in _insight.catches(graph, graph.nodes[config])]
+    selection = _selection.close(graph, [config])
+    out = tmp_path / 'bundle.zip'
+    _bundle.build_bundle(members, list(members), graph, selection, out,
+                         next(n for n in members if n.endswith('L.v1')))
+    with zipfile.ZipFile(out) as archive:
+        assert archive.read('reskndmetric/host-kpis.xml') == b'not xml at all'
+
+
 def test_a_profile_id_quoted_in_a_description_is_not_a_reference():
     dashboard = {'id': 'd', 'name': 'n', 'widgets': [{
         'id': 'w', 'type': 'Scoreboard', 'title': 'T',

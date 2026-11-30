@@ -262,6 +262,14 @@ What the corpus does not show, and where the answer came from:
   (`vmwarecode/New-version-of-Troubleshoot-a-VM-Including-OS-Metrics`) sets it
   on three Metric Chart widgets, to the file's name without `.xml`. That is
   the evidence for the edge from a widget to `reskndmetric/<name>.xml`.
+- **What a metric configuration file refers to.** A file under
+  `reskndmetric/` is `<AdapterKinds><AdapterKind><ResourceKind><Metric
+  attrkey=...>`, a list of metric keys. All 300 or so `attrkey` values in the
+  corpus are ordinary metrics; none names a super metric or a profile. The
+  edge from a file to a super metric or custom profile is drawn anyway (raised
+  in review of the pull request), on the reasoning that an `attrkey` is a
+  metric key like a view column's and a super metric's key is spelled the same
+  wherever a metric key is written. It is reasoned, not observed.
 - **Text widget files.** A Text Display widget has `locationFile`, empty in
   every export read, and no export has a folder for such files. So the field
   is read, the file name is passed to the person as something to copy by

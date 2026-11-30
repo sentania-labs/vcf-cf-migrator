@@ -41,6 +41,8 @@ report to view, dashboard     uuid           section ``ContentKey``
 dashboard to customprofile    uuid           a metric key in the widget subtree
 view to customprofile         uuid           column ``attributeKey``
 dashboard to configfile       file name      widget ``config.resInteractionMode``
+configfile to supermetric     uuid and name  a metric configuration's ``attrkey``
+configfile to customprofile   uuid           a metric configuration's ``attrkey``
 ============================  =============  =====================================
 
 The last three were added from real exports. A custom profile is addressed
@@ -1010,6 +1012,30 @@ def _customgroup_refs(raw: bytes, unhandled: List[str]) -> List[Ref]:
     return out
 
 
+def _configfile_refs(entry, unhandled: List[str]) -> List[Ref]:
+    """The metrics a metric configuration file lists, where one is a super
+    metric or a custom profile's capacity metric.
+
+    A metric configuration is ``<AdapterKinds><AdapterKind><ResourceKind>
+    <Metric attrkey="..." .../>``: the metric keys a widget shows. Every real
+    file read lists ordinary metrics only, so that an ``attrkey`` can hold
+    ``Super Metric|sm_<uuid>`` rests on it being a metric key like a view
+    column's, not on an export that does it. Only the ``attrkey`` values are
+    read, wherever the attribute sits, and only in this folder: the other
+    configuration files are whatever their reader wants.
+    """
+    if not entry.ident.startswith(METRIC_CONFIG_FOLDER + "/"):
+        return []
+    root = _xml(entry.raw)
+    if root is None:
+        unhandled.append("metric configuration: a file that is not XML, so the metrics it lists "
+                         "were not read")
+        return []
+    values = [value for el in root.iter() for name, value in el.attrib.items() if name == "attrkey"]
+    return (_sm_refs_in(values, "metric configuration attrkey")
+            + _profile_refs_in(values, "metric configuration capacity profile"))
+
+
 def _alert_refs(raw: bytes) -> List[Ref]:
     el = _xml(raw)
     if el is None:
@@ -1105,6 +1131,7 @@ _REF_EXTRACTORS = {
     "alert": lambda entry, notes: _alert_refs(entry.raw),
     "report": lambda entry, notes: _report_refs(entry.raw),
     "notificationrule": lambda entry, notes: _rule_refs(entry.raw, notes),
+    "configfile": lambda entry, notes: _configfile_refs(entry, notes),
 }
 
 

@@ -12,6 +12,9 @@
     list of metrics from a configuration file brings that file. Both kinds can
     also be chosen on their own, and are copied byte for byte with the bundle's
     counts matching.
+  - A metric configuration file that lists a super metric or a custom
+    profile's capacity metric brings those along too, and one that lists a
+    super metric the export does not hold stops the bundle as a view would.
   - The checklist gains "Switch on N custom profiles": a custom profile does
     nothing until a policy uses it. It names the source policy and the kind of
     object the profile was switched on for, where the export records them.
