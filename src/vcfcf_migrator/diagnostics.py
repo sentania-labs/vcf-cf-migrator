@@ -69,7 +69,7 @@ members_written added_by_closure notes errors matches matched zips widgets
 empty_widgets elsewhere_widgets navigation_gaps orphan_receivers providers
 receivers selectors columns state_blob_chars declared_w declared_x drawn_w drawn_x
 sequence operation parent_operation start_t history_cap history_dropped
-problem_cap problems_dropped
+problem_cap problems_dropped asked answered unanswered reclassified count
 '''.split())
 # configuration.json's documented aggregate counts. Arbitrary manifest fields
 # are never assumed to be counts, even when their values happen to be numbers.

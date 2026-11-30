@@ -138,6 +138,8 @@ def answers_sentence(answers: dict) -> str:
     for verdict, one, many in (('builtin', 'is built in', 'are built in'),
                                ('object', 'is an object to point a widget at again',
                                 'are objects to point widgets at again'),
+                               ('profile', 'is a capacity profile the target needs',
+                                'are capacity profiles the target needs'),
                                ('gone', 'no longer exists there', 'no longer exist there')):
         count = answers.get(verdict, 0)
         if count:

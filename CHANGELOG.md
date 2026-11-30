@@ -38,7 +38,8 @@
     alerts, recommendations and the objects widgets are fixed to). Review then
     says "built in", "an object to point the widget at again" or "deleted on
     the source" instead of "missing", each with a checklist task, and none of
-    the three stops a bundle. Read-only, at most 200 questions and one minute;
+    the three stops a bundle. A capacity profile the source has and the export
+    does not is said as one the target needs. Read-only, at most 200 questions and one minute;
     an unanswered question changes nothing.
 - The bulk add button on Choose content says how many things it adds before
   it is pressed ("Add all 60 of these", "Add 220 of these 240"), and the line

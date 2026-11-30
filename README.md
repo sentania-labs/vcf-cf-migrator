@@ -135,6 +135,9 @@ replaces "missing" with what is true, and none of the three stops a bundle:
 - **Deleted on the source.** The source does not have it either, so that part
   is already broken there and arrives the same way.
 
+A capacity profile gets its own answer: if the source has it and the export does
+not hold it, the checklist says to make sure the target has a profile like it.
+
 Asking is read-only, limited to 200 questions and one minute, and a question
 the source does not answer leaves that item as it was: missing, and yours to
 decide. An export you opened from a file is never asked about.

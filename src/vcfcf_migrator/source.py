@@ -176,6 +176,8 @@ class Client:
         self.poll_interval = poll_interval
         # The optional content types this source refused, for the person to be told.
         self.dropped_types = ()
+        # kind -> whether the source answers at all where that kind is looked up
+        self._lookup_routes = {}
         context = tls_context(ca_file, ignore_ssl)
         self.opener = opener or urllib.request.build_opener(
             urllib.request.HTTPSHandler(context=context), NoRedirects())
@@ -329,8 +331,11 @@ class Client:
                 optional = [item for item in wanted if item in OPTIONAL_TYPES]
                 if not optional:
                     raise SourceError(refused) from None
+                # A refusal that names one optional type is about that type. One
+                # that names several is usually listing the values it accepts,
+                # so it settles nothing and the newest goes first.
                 named = [item for item in optional if item in exc.text]
-                for item in named or optional[-1:]:
+                for item in (named if len(named) == 1 else optional[-1:]):
                     wanted.remove(item)
                     dropped.append(item)
         types = accepted.get('contentTypes')
@@ -388,7 +393,8 @@ class Client:
 
         ``builtin``: the source has it, and an export of custom content left
         it out. ``gone``: the source says there is no such thing. ``object``:
-        it is an object the source watches, not content.
+        it is an object the source watches, not content. ``profile``: the
+        source has a capacity profile of this id that the export does not hold.
         """
         if kind == 'customgroup':
             # A widget fixed to a container by name. The name filter takes one name.
@@ -402,7 +408,10 @@ class Client:
                 key = item.get('resourceKey') if isinstance(item, dict) else None
                 if isinstance(key, dict) and key.get('name') == ident:
                     return 'object', ''
-            return 'gone', ''
+            # Nothing at all by that name is an answer. Other names coming
+            # back is not: the filter may match loosely, and the one wanted
+            # may be on a later page.
+            return ('gone', '') if not found else None
         path = LOOKUP_PATHS.get(kind)
         if path is None or (kind in ('supermetric', 'customprofile') and not _UUID.match(ident)):
             return None
@@ -411,13 +420,28 @@ class Client:
             raise LookupError('session ended')
         if code == 200 and document is not None:
             name = document.get('name')
-            return 'builtin', name.strip() if isinstance(name, str) else ''
-        if code == 404 and kind != 'customprofile':
-            # The profile reference lists custom profiles only, so "no such
-            # profile" does not tell a deleted one from one that comes with
-            # the product. That one stays as the export left it.
+            name = name.strip() if isinstance(name, str) else ''
+            # The profile reference describes itself as listing custom
+            # profiles, so one found there is a profile the target needs, not
+            # one to assume it has.
+            return ('profile' if kind == 'customprofile' else 'builtin'), name
+        if code == 404 and kind != 'customprofile' and self._route_answers(kind):
+            # For a profile, "no such profile" does not tell a deleted one
+            # from one that comes with the product, so that stays as the
+            # export left it. For the rest, "not found" counts only from a
+            # source that is seen to answer at that address at all: a build or
+            # a proxy that does not serve it would say the same of everything.
             return 'gone', ''
         return None
+
+    def _route_answers(self, kind):
+        """Whether the source lists this kind where one of it is looked up."""
+        if kind not in self._lookup_routes:
+            code, document = self._probe(LOOKUP_PATHS[kind].rstrip('/') + '?pageSize=1')
+            if code == 401:
+                raise LookupError('session ended')
+            self._lookup_routes[kind] = code == 200 and document is not None
+        return self._lookup_routes[kind]
 
     def explain(self, references):
         """Ask the source about references the export does not satisfy.

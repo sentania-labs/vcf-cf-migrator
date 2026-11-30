@@ -1413,8 +1413,10 @@ def _classify_miss(node: Node, ref: Ref, complete_types) -> str:
 # Which unresolved references the source can be asked about, and what each
 # answer becomes. ``builtin``: the source has it and an export of custom
 # content left it out. ``object``: it is an object on the source, not content.
-# ``gone``: the source does not have it either.
-SOURCE_VERDICTS = {'builtin': 'source_builtin', 'object': 'source_object', 'gone': 'source_gone'}
+# ``gone``: the source does not have it either. ``profile``: the source has a
+# capacity profile the export does not hold, which the target then needs.
+SOURCE_VERDICTS = {'builtin': 'source_builtin', 'object': 'source_object', 'gone': 'source_gone',
+                   'profile': 'source_profile'}
 ASKABLE_KINDS = ('supermetric', 'customprofile', 'customgroup', 'symptom', 'alert', 'recommendation')
 _ASKABLE_CLASSES = ('blocking', 'target_binding', 'profile_not_carried')
 
@@ -1441,6 +1443,7 @@ def apply_source_answers(graph: Graph, answers: Dict[Tuple[str, str], Tuple[str,
     """
     changed = 0
     rewritten: List[MissingEdge] = []
+    kept: set = set()
     for gap in graph.missing:
         answer = answers.get((gap.kind, gap.ident))
         if (answer and answer[0] in SOURCE_VERDICTS and gap.kind in ASKABLE_KINDS
@@ -1452,7 +1455,8 @@ def apply_source_answers(graph: Graph, answers: Dict[Tuple[str, str], Tuple[str,
             runlog.detail("ref.source_answer", wants=gap.kind, ident=gap.ident,
                           kind=source.kind if source else "", name=source.name if source else "",
                           verdict=answer[0], reason=missing_reason(gap))
-        if gap not in rewritten:
+        if gap not in kept:
+            kept.add(gap)
             rewritten.append(gap)
     graph.missing = rewritten
     graph._missing_index_size = -1
@@ -1655,6 +1659,9 @@ def missing_reason(gap: MissingEdge) -> str:
                             'the widget has to be pointed at an object on the target')
     if gap.classification == 'source_gone':
         return runlog.prose('the source does not have it either, so what uses it is already broken there')
+    if gap.classification == 'source_profile':
+        return runlog.prose('the source has this capacity profile and the export does not hold it; '
+                            'the target needs a profile like it')
     if gap.classification == 'manual_file':
         return runlog.prose('a text widget shows a file kept on the source; an export does not carry '
                             'that file, so it has to be added on the target by hand')
@@ -1734,11 +1741,14 @@ def human_missing_line(graph: Graph, gap: MissingEdge) -> str:
                 'object on the target.')
     if gap.classification == 'source_gone':
         return subject + '. The source does not have it either, so this is already broken there.'
+    if gap.classification == 'source_profile':
+        return (subject + '. The source has it, so the target needs a capacity profile like it. '
+                'Create it there if it is missing.')
     if gap.classification == 'profile_not_carried':
         return (subject + '. If it is a profile that comes with VCF Operations, nothing needs doing. '
                 'Otherwise create it on the target.')
     if gap.classification == 'config_not_carried':
-        if 'configfile' in graph.complete_types:
+        if graph.counts().get('configfile'):
             return subject + '. It is most likely already missing on the source. Check the widget on the target.'
         return (subject + '. This export holds no configuration files: export them as well, or check '
                 'the widget on the target.')

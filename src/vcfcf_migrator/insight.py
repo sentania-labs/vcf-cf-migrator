@@ -303,8 +303,19 @@ def catches(graph: Graph, node: Node) -> List[Catch]:
 
 
 def _things(gaps: Sequence[MissingEdge]) -> List[str]:
-    """``the super metric "X"``, ``a symptom it uses``: each thing once."""
-    return list(dict.fromkeys(missing_phrase(gap) for gap in gaps))
+    """``the super metric "X"``, ``a symptom``: each thing once, worded to
+    follow "It uses"."""
+    out = []
+    for gap in gaps:
+        phrase = missing_phrase(gap)
+        out.append(phrase[:-len(' it uses')] if phrase.endswith(' it uses') else phrase)
+    return list(dict.fromkeys(out))
+
+
+def _whose(thing: str, name: str) -> str:
+    """A thing for a task title: one with no name of its own is said to be
+    the one this object uses."""
+    return thing if thing.startswith('the ') else f'{thing} that {name} uses'
 
 
 def _source_catches(name: str, gaps: Sequence[MissingEdge]) -> List[Catch]:
@@ -331,7 +342,7 @@ def _source_catches(name: str, gaps: Sequence[MissingEdge]) -> List[Catch]:
              + ('it' if one else 'them')
              + ' too if it runs the same version and the same management packs.'),
             [missing_thing(gap) + ('Built in on the source',) for gap in builtin],
-            ((f'Check that the target has {things[0]}' if one
+            ((f'Check that the target has {_whose(things[0], name)}' if one
               else f'Check that the target has the {len(things)} built-in things {name} uses'),
              f'{name} uses ' + ('something that comes' if one else 'things that come')
              + ' with VCF Operations or a management pack, so the bundle does not carry '
@@ -368,6 +379,34 @@ def _source_catches(name: str, gaps: Sequence[MissingEdge]) -> List[Catch]:
                'empty, choose Edit on the widget.'),
               'Pick the matching object on the target from the list, then save.'])))
 
+    needed = [gap for gap in gaps if gap.classification == 'source_profile']
+    if needed:
+        things = _things(needed)
+        one = len(things) == 1
+        out.append(Catch(
+            'profile-needed',
+            'Needs a capacity profile on the target' if one
+            else f'Needs {len(things)} capacity profiles on the target',
+            (f'It uses {listing(things)}. The source has '
+             + ('that profile' if one else 'those profiles')
+             + ', and the export does not hold ' + ('it' if one else 'them')
+             + '. The dashboard still moves; the widgets that show how many more machines of that '
+               'size would fit stay empty until the target has '
+             + ('a profile like it' if one else 'profiles like them') + '.'),
+            [missing_thing(gap) + ('On the source, not in the export',) for gap in needed],
+            ((f'Make sure the target has {_whose(things[0], name)}' if one
+              else f'Make sure the target has the {len(things)} capacity profiles {name} uses'),
+             f'{name} uses ' + ('a capacity profile' if one else 'capacity profiles')
+             + ' that the source has and the bundle does not carry.',
+             ['On the source, open the Operations menu, then Configurations, then Custom Profiles, '
+              f'and note the sizes of {listing(things)}.',
+              'On the target, open the same page. If a profile of that name is not there, create it '
+              'with the same sizes.',
+              'Switch it on in the policy your objects use: Policy Definition, Edit, Capacity, the kind '
+              'of object, Custom Profile.',
+              f'Open {name} on the target. If the capacity widget is still empty, choose Edit on it '
+              'and pick the profile again.'])))
+
     gone = [gap for gap in gaps if gap.classification == 'source_gone']
     if gone:
         things = _things(gone)
@@ -399,7 +438,7 @@ def _file_catches(graph: Graph, name: str, gaps: Sequence[MissingEdge]) -> List[
                                                  for gap in profiles) if w))
         where = (f'Its widget {_quoted(widgets)} shows' if len(widgets) == 1 else
                  f'Its widgets {_quoted(widgets)} show' if widgets else 'It shows')
-        has = 'customprofile' in graph.complete_types
+        has = bool(graph.counts().get('customprofile'))
         out.append(Catch(
             'profile-check',
             'Uses a capacity profile to check',
@@ -434,7 +473,7 @@ def _file_catches(graph: Graph, name: str, gaps: Sequence[MissingEdge]) -> List[
                  f'the widgets {_quoted(widgets)}' if widgets else 'the widget that shows nothing')
         repair = ('choose Edit, and under Output Data pick the metrics by hand or choose another metric '
                   'configuration.')
-        if 'configfile' in graph.complete_types:
+        if graph.counts().get('configfile'):
             out.append(Catch(
                 'config-gone',
                 'One widget may show nothing' if one else f'{len(files)} widgets may show nothing',
@@ -506,8 +545,8 @@ def _via_widget(via: str, suffix: str) -> str:
 
 # The catches for things a bundle cannot hold: said at Review and in the
 # report, so "everything it needs is inside" is never claimed past them.
-OUTSIDE_CODES = ('built-in', 're-pin', 'gone-on-source', 'profile-check', 'config-gone',
-                 'config-unknown', 'text-file')
+OUTSIDE_CODES = ('built-in', 're-pin', 'gone-on-source', 'profile-needed', 'profile-check',
+                 'config-gone', 'config-unknown', 'text-file')
 
 
 def outside(graph: Graph, keys: Sequence[str]) -> List[str]:

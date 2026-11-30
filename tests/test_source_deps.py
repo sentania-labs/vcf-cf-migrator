@@ -232,6 +232,23 @@ def test_the_bulk_add_button_says_how_many_it_adds(export_path, config_dir):
     state.log.close()
 
 
+def test_what_the_export_holds_is_said_from_what_is_in_it_not_from_the_count():
+    """A contents list that disagrees with the files must not make the app
+    say the export holds no configuration files when it holds four."""
+    members = _members()
+    manifest = json.loads(members['configuration.json'])
+    manifest['configFiles'] += 1
+    del manifest['customProfiles']
+    members['configuration.json'] = json.dumps(manifest).encode()
+    graph = _graph.build_graph(members)
+    assert not {'configfile', 'customprofile'} & graph.complete_types
+    texts = ' '.join(c.text for c in _insight.catches(graph, graph.nodes[HARDWARE]))
+    assert 'holds no configuration files' not in texts and 'holds no custom profiles' not in texts
+    assert 'holds the source’s configuration files without that one' in texts
+    assert 'holds no configuration files' not in _selection.render(
+        graph, _selection.close(graph, [HARDWARE]))
+
+
 def test_an_export_without_custom_profiles_flags_the_reference_without_refusing():
     """An instance with no custom profiles exports no member at all, so
     refusing would refuse a bundle no export could ever satisfy."""
@@ -511,6 +528,7 @@ def test_the_source_is_asked_while_the_session_is_still_held():
     c, opener = _client([dict(token='t'), _status('old', 1), _accepted(), _status(),
                          demo_export.build_export(), _status()],
                         answers={'/supermetrics/': {'id': UUID_A, 'name': 'Stock Headroom'},
+                                 '/symptomdefinitions?': {'symptomDefinitions': []},
                                  '/symptomdefinitions/': 404})
     c.acquire('user', 'pass', inspect=inspect).close()
     assert seen['token'] == 't' and c.token is None
@@ -527,20 +545,47 @@ def test_the_source_is_asked_while_the_session_is_still_held():
 def test_each_kind_of_answer():
     listed = {'resourceList': [{'identifier': 'r1', 'resourceKey': {
         'name': 'Cluster West', 'adapterKindKey': 'VMWARE', 'resourceKindKey': 'ClusterComputeResource'}}]}
-    c, opener = _client([], answers={'/resources/profiles/': {'id': UUID_A, 'name': 'Average'},
+    c, opener = _client([], answers={'/resources/profiles/': {'id': UUID_A, 'name': 'Medium VM'},
+                                     '/resources?pageSize=20&name=Cluster%20East': {'resourceList': []},
                                      '/resources?': listed, '/alertdefinitions/': 500,
+                                     '/recommendations?': {'recommendations': []},
                                      '/recommendations/': 404})
     c.token = 't'
     answers, unanswered = c.explain([
         ('customprofile', UUID_A), ('customgroup', 'Cluster West'), ('customgroup', 'Cluster East'),
-        ('alert', 'AlertDefinition-1'), ('recommendation', 'Recommendation-1'),
-        ('supermetric', 'Named Not Numbered'), ('view', UUID_B)])
-    assert answers == {('customprofile', UUID_A): ('builtin', 'Average'),
+        ('customgroup', 'Cluster'), ('alert', 'AlertDefinition-1'),
+        ('recommendation', 'Recommendation-1'), ('supermetric', 'Named Not Numbered'), ('view', UUID_B)])
+    # A profile the source has is one the target needs, never "built in". A
+    # name that only other objects answer to is no answer: the filter may
+    # match loosely and the one wanted may be on a later page.
+    assert answers == {('customprofile', UUID_A): ('profile', 'Medium VM'),
                        ('customgroup', 'Cluster West'): ('object', ''),
                        ('customgroup', 'Cluster East'): ('gone', ''),
                        ('recommendation', 'Recommendation-1'): ('gone', '')}
-    assert unanswered == 3
+    assert unanswered == 4
     assert any('name=Cluster%20West' in r.full_url for r in opener.requests)
+
+
+def test_not_found_counts_only_from_a_source_seen_to_answer_there():
+    """A build or a proxy that does not serve the address says "not found"
+    of everything, and that must not turn every missing thing into deleted."""
+    c, opener = _client([], answers={'/supermetrics': 404})
+    c.token = 't'
+    references = [('supermetric', UUID_A), ('supermetric', UUID_B)]
+    assert c.explain(references) == ({}, 2)
+    assert sum('pageSize=1' in r.full_url for r in opener.requests) == 1   # asked once, remembered
+
+
+def test_a_refusal_that_lists_the_accepted_types_drops_only_the_newest():
+    """A server that rejects one value often names every value it accepts."""
+    without = [t for t in source.CONTENT_TYPES if t != 'CUSTOM_PROFILES']
+    body = ('{"message": "Cannot deserialize \\"CUSTOM_PROFILES\\": not one of the values accepted '
+            'for Enum class: [DASHBOARDS, CONFIG_FILES, SUPER_METRICS]"}').encode()
+    c, opener = _client([dict(token='t'), _status('old', 1), _http(400, body), _accepted(without),
+                         _status(), demo_export.build_export(), _status()])
+    c.acquire('user', 'pass').close()
+    assert _asked_for(opener) == [list(source.CONTENT_TYPES), without]
+    assert c.dropped_types == ('CUSTOM_PROFILES',)
 
 
 def test_no_such_custom_profile_is_not_taken_for_deleted():
@@ -583,7 +628,7 @@ def test_a_source_answer_replaces_missing_with_what_is_true():
                 if r[0] not in _graph.ASKABLE_KINDS]
     changed = _graph.apply_source_answers(graph, {
         ('supermetric', gap.ident): ('builtin', 'Datastore Daily Delta'),
-        ('customprofile', demo_export.PROFILE_BUILT_IN): ('builtin', 'Average')}, asked=4, unanswered=2)
+        ('customprofile', demo_export.PROFILE_BUILT_IN): ('profile', 'Rack unit')}, asked=4, unanswered=2)
     assert changed == 2
     after = next(g for g in graph.missing_for(datastore) if g.kind == 'supermetric')
     assert after.classification == 'source_builtin' and not _graph.is_missing_dependency(after)
@@ -594,8 +639,13 @@ def test_a_source_answer_replaces_missing_with_what_is_true():
     assert catch.task[0] == 'Check that the target has the super metric "Datastore Daily Delta"'
     assert datastore not in _insight.build(graph).blocked
     profile = _gaps(graph)[('customprofile', demo_export.PROFILE_BUILT_IN)]
-    assert profile.classification == 'source_builtin' and profile.name == 'Average'
-    assert 'the capacity profile "Average"' in _insight.catches(graph, graph.nodes[HARDWARE])[0].text
+    # A profile the source has and the export does not is one to make on the
+    # target. It is never reported as built in with nothing to do.
+    assert profile.classification == 'source_profile' and profile.name == 'Rack unit'
+    needed = _insight.catches(graph, graph.nodes[HARDWARE])[0]
+    assert needed.badge == 'Needs a capacity profile on the target'
+    assert 'the capacity profile "Rack unit"' in needed.text and 'Nothing is missing' not in needed.text
+    assert needed.task[0] == 'Make sure the target has the capacity profile "Rack unit"'
 
 
 @pytest.mark.parametrize('verdict, code, badge, words', [

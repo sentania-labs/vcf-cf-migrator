@@ -120,7 +120,7 @@ def stand_in_operations(scratch: Path):
                 else:
                     response = {'state': 'NOT_INITIALIZED'}
             # Asked about what the export does not explain: it has the one
-            # profile that comes with the product, and nothing else.
+            # profile the export left out, and nothing else.
             api = self.path.split('/suite-api/api', 1)[-1]
             if api.startswith('/resources/profiles/'):
                 known = api.endswith(demo_export.PROFILE_BUILT_IN)
@@ -641,8 +641,8 @@ def main():
                 wait_for(lambda: page.source_snapshot is not None and ready())
                 see('The downloaded export is kept only while the app is open',
                     f'Your {len(picked)} choices were ticked again.',
-                    'The app asked the source about 2 things the export does not hold: 1 is built in. '
-                    '1 got no answer and is still treated as missing.')
+                    'The app asked the source about 2 things the export does not hold: 1 is a capacity '
+                    'profile the target needs. 1 got no answer and is still treated as missing.')
                 assert 'synthetic-password' not in json.dumps(page.log.snapshot())
                 assert 'export-pass' not in json.dumps(page.log.snapshot())
                 assert 'theme' in json.loads((scratch / 'settings' / 'settings.json').read_text())

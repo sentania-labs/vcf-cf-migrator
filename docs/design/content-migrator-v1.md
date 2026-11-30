@@ -280,10 +280,15 @@ each unresolved reference: `GET /api/supermetrics/{id}`,
 `/api/resources?name=` for an object a widget is fixed to. All are in the
 9.0 API reference. 200 means the source has it and a custom-scope export left
 it out, so it ships with the product or a management pack; 404 means it is
-gone. Two limits on what is concluded: the reference documents 404 only for
-alert definitions, so anything other than 200 or 404 is no answer; and the
-profile endpoint describes itself as listing custom profiles, so a 404 there
-does not tell a deleted profile from a built-in one and is also no answer.
+gone. Limits on what is concluded. The reference documents 404 only for
+alert definitions, so anything other than 200 or 404 is no answer, and a 404
+counts only once the source has answered 200 for the list of that kind, so a
+build or proxy that does not serve the address cannot turn everything into
+"deleted". The profile endpoint describes itself as listing custom profiles:
+a 200 there means a profile the target needs (never "built in"), and a 404
+does not tell a deleted profile from a built-in one and is no answer. An
+object a widget is fixed to is "gone" only when nothing at all answers to its
+name; other names coming back is no answer.
 None of this was run against a live instance; the lab was not available to
 the task that wrote it.
 
