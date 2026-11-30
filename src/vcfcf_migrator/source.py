@@ -78,6 +78,10 @@ class Cancelled(SourceError):
     """The person cancelled. Nothing was loaded."""
 
 
+class _SessionEnded(Exception):
+    """The source answered 401 while asking about references. Internal."""
+
+
 class _Refused(Exception):
     """The server answered 400 or 422, with what it said about why.
 
@@ -389,7 +393,7 @@ class Client:
 
     def _explain_one(self, kind, ident):
         """``(verdict, name)`` for one reference, or ``None`` when the source
-        gave no usable answer. Raises ``LookupError`` when the session ended.
+        gave no usable answer. Raises ``_SessionEnded`` when the session ended.
 
         ``builtin``: the source has it, and an export of custom content left
         it out. ``gone``: the source says there is no such thing. ``object``:
@@ -400,7 +404,7 @@ class Client:
             # A widget fixed to a container by name. The name filter takes one name.
             code, document = self._probe('/resources?pageSize=20&name=' + urllib.parse.quote(ident, safe=''))
             if code == 401:
-                raise LookupError('session ended')
+                raise _SessionEnded()
             found = document.get('resourceList') if code == 200 and document is not None else None
             if not isinstance(found, list):
                 return None
@@ -417,7 +421,7 @@ class Client:
             return None
         code, document = self._probe(path + urllib.parse.quote(ident, safe=''))
         if code == 401:
-            raise LookupError('session ended')
+            raise _SessionEnded()
         if code == 200 and document is not None:
             name = document.get('name')
             name = name.strip() if isinstance(name, str) else ''
@@ -439,7 +443,7 @@ class Client:
         if kind not in self._lookup_routes:
             code, document = self._probe(LOOKUP_PATHS[kind].rstrip('/') + '?pageSize=1')
             if code == 401:
-                raise LookupError('session ended')
+                raise _SessionEnded()
             self._lookup_routes[kind] = code == 200 and document is not None
         return self._lookup_routes[kind]
 
@@ -459,7 +463,7 @@ class Client:
             self._check_cancelled()
             try:
                 answer = self._explain_one(kind, ident)
-            except LookupError:
+            except _SessionEnded:
                 break
             if answer is not None:
                 answers[(kind, ident)] = answer
