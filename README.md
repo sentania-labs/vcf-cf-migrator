@@ -164,8 +164,8 @@ content as usual. If the source is an older version that does not offer custom
 profiles or configuration files for export, the app carries on without them and
 says so when the export opens and again at **Review**. If the source reports the
 export finished a moment before the file can be fetched, the app waits up to a
-minute for it instead of failing. Keep the export password: the target asks for it at import,
-and it must meet the source instance's password requirements.
+minute for it instead of failing. Keep the export password: the target asks for
+it at import, and it must meet the source instance's password requirements.
 
 A downloaded export is named by its server and when it was fetched, for example
 `ops.example.com, fetched 12 Nov 2026 13:05`, in the window and in the bundle's

@@ -44,7 +44,7 @@ STEP_NAMES = {'open': 'Open an export', 'choose': 'Choose content', 'owner': 'Da
 # How many rows the list draws at once. A larger export is narrowed by typing.
 LIST_LIMIT = 300
 ISSUES_PAGE = 'https://github.com/sentania-labs/vcf-cf-migrator/issues/new'
-# What the source says it is doing -> which of the four stages is shown.
+# What the source says it is doing -> which of the five stages is shown.
 DOWNLOAD_STAGES = ('Signing in', 'Asking VCF Operations to prepare the export',
                    'Downloading the export', 'Reading what is inside',
                    'Asking the source about anything the export leaves out')
