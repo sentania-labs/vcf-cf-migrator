@@ -47,6 +47,9 @@
 - Source policy names now appear on the checklist for real exports. A real
   export identifies a policy by `key`; the app only read `id`, so "Enabled in
   source policies" always said the policy file could not be read.
+- Not in this change: the read-only target check from the same review, the
+  first step of carrying the job through to the target. It is deferred to a
+  follow-up that starts with pictures for approval.
 - New `ACKNOWLEDGEMENTS.md`, crediting Brock Peterson's VCF Operations dashboard
   exporter for the ideas above. No code was copied.
 - The app has its own icon (two instances with content moving across), in the same

@@ -272,6 +272,10 @@ What the corpus does not show, and where the answer came from:
 Both gaps close the same way: one real export from an instance that uses the
 feature.
 
+Not in this change: the read-only target check from the same review, the first
+step of carrying the job through to the target. It is deferred to a follow-up
+that starts with pictures for approval.
+
 Asking the source. An export downloaded by the app can be explained by the
 instance it came from, so before the session is released the app asks about
 each unresolved reference: `GET /api/supermetrics/{id}`,

@@ -25,8 +25,10 @@ What this project took from his work, as ideas and approaches:
 
 No code was copied. His repository carries no licence, so only the ideas were
 adopted, and everything here was written for this project against the public
-VCF Operations API and exports from our own instances. Where the two tools
-differ (for example, this one reads references from parsed fields and never
-contacts the target), that is a difference of design, not a correction of his.
+VCF Operations API and exports from our own instances.
+
+His exporter also finishes the job on the target. This release does not take
+that idea; it is planned as a separate change, beginning with a read-only
+check of the target.
 
 Thank you, Brock.
