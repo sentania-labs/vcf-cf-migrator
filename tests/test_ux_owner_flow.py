@@ -43,19 +43,19 @@ def test_the_owner_step_offers_two_choices_and_each_is_the_real_build(tmp_path, 
     choose(bridge, 'dashboard:d1@owner-secret-1')
     html = go(bridge, 'owner')
     page = visible(html)
-    assert 'Who should own this dashboard on the target?' in page
+    assert 'Dashboard owner on the target' in page
     # Two choices and nothing else: no third option, no list to pick from, no name to type.
     assert html.count('name="own"') == 2 and '<select' not in html
     assert '<input class="lat-input"' not in html.split('<main>')[1].split('</main>')[0]
-    assert 'The built-in admin user Safest' in page and 'The same user as on the source May fail' in page
+    assert 'Built-in admin user Safest' in page and 'Same owner as on the source May fail' in page
     # The warning is on the choice itself, before it is picked.
     assert state.owner_mode == 'admin'
-    assert ('Warning: The import, or the owner mapping, may fail if one of these users does not exist on '
-            'the target. A dashboard whose owner or group is missing there is skipped. This app works '
-            'from a file and cannot check the target for you.') in page
+    assert ('Warning: The import or the owner mapping can fail if a user does not exist on the target. A '
+            'dashboard whose owner or group is missing there is skipped. The app cannot check the '
+            'target.') in page
     # What admin does, per dashboard.
-    assert 'Dashboard 1 admin Sharing not carried You share it with Directory team again after import' in page
-    assert 'Directory team is a group from your company’s staff directory.' in page
+    assert 'Dashboard 1 admin Sharing not carried over Share with Directory team again after import.' in page
+    assert 'Directory team is a directory group.' in page
     assert 'owner-secret-1' not in page
     out = tmp_path / 'admin.zip'
     save_to(state, out)
@@ -68,10 +68,10 @@ def test_the_owner_step_offers_two_choices_and_each_is_the_real_build(tmp_path, 
     state.screen = 'owner'
     page = visible(bridge.act('/owner', {'mode': 'source'})['html'])
     assert state.owner_mode == 'source'
-    assert 'Dashboard 1 Alice Skipped if Alice is not on the target' in page
-    assert 'Shared with Directory team Whole dashboard skipped if the target has no such group' in page
+    assert 'Dashboard 1 Alice Skipped if Alice does not exist on the target' in page
+    assert 'Shared with Directory team Dashboard skipped if the target lacks the group' in page
     review = visible(go(bridge, 'review'))
-    assert 'The import may fail if a dashboard owner is not on the target' in review
+    assert 'The import can fail if a dashboard owner does not exist on the target' in review
     out = tmp_path / 'source-owned.zip'
     save_to(state, out)
     with zipfile.ZipFile(out) as z:
@@ -80,8 +80,8 @@ def test_the_owner_step_offers_two_choices_and_each_is_the_real_build(tmp_path, 
         assert mapping['sources'] == [{'id': 'directory-1'}]
         assert json.loads(z.read('dashboardsharings/owner-secret-1'))[0]['sourceType'] == 'ACTIVE_DIRECTORY'
     checklist = out.with_name('source-owned-checklist.txt').read_text()
-    assert checklist.index('First, make sure these users exist on the target: Alice') < checklist.index('Import source-owned.zip')
-    assert 'Look for the group Directory team there as well.' in checklist
+    assert checklist.index('Verify users on the target: Alice') < checklist.index('Import source-owned.zip')
+    assert 'Check that the group Directory team exists.' in checklist
     state.log.close()
 
 
@@ -103,7 +103,7 @@ def test_the_window_no_longer_sends_one_named_user_and_the_program_still_can(tmp
                                  target_user='target-user')
     with zipfile.ZipFile(out) as z:
         assert json.loads(z.read('usermappings.json'))['users'][0]['userName'] == 'target-user'
-    assert result.tasks[0].title == 'First, make sure the user target-user exists on the target'
+    assert result.tasks[0].title == 'Verify user target-user on the target'
     state.log.close()
 
 
@@ -126,12 +126,12 @@ def test_two_copies_are_asked_about_first_and_one_can_be_kept(tmp_path, config_d
     bridge = Bridge(state)
     choose(bridge, 'dashboard:same@owner-secret-1')
     html = choose(bridge, 'dashboard:same@owner-secret-2')
-    assert 'You now have both copies of this dashboard. The next step asks which to keep.' in visible(html)
+    assert 'Both copies are selected. The next step asks which to keep.' in visible(html)
     html = go(bridge, 'owner')
     page = visible(html)
-    assert 'First: which copy of Overview do you want?' in page
-    assert 'The copy owned by Alice' in page and 'The copy owned by Bob' in page
-    assert 'Both, under their original owners' in page and 'Shared with Directory team' in page
+    assert 'Copies of Overview' in page
+    assert 'Copy owned by Alice' in page and 'Copy owned by Bob' in page
+    assert 'Both copies, original owners' in page and 'Shared with Directory team' in page
     assert 'owner-secret-1' not in page and 'owner-secret-2' not in page
     # The owner question itself, and Review, wait for this answer.
     assert 'Who should own' not in page and 'Next: review' not in page
@@ -140,8 +140,8 @@ def test_two_copies_are_asked_about_first_and_one_can_be_kept(tmp_path, config_d
     assert state.screen == 'owner'
     page = visible(bridge.act('/keep-copy', {'key': 'dashboard:same@owner-secret-1'})['html'])
     assert state.picked == ['dashboard:same@owner-secret-1']
-    assert 'The copy of Overview owned by Bob was left out of the bundle. The other copy stays in. Undo' in page
-    assert 'Who should own this dashboard on the target?' in page and can_go(state, 'review')
+    assert 'Left out the copy of Overview owned by Bob. The other copy stays in the bundle. Undo' in page
+    assert 'Dashboard owner on the target' in page and can_go(state, 'review')
     # Undo brings the question back.
     bridge.act('/undo', {})
     assert len(state.picked) == 2 and state.owner_question() == 'copies'
@@ -161,9 +161,9 @@ def test_a_copy_that_comes_with_something_else_cannot_be_dropped_on_its_own(tmp_
     bridge = Bridge(state)
     choose(bridge, 'report:r')
     page = visible(go(bridge, 'owner'))
-    assert 'First: which copy of Overview do you want?' in page
+    assert 'Copies of Overview' in page
     assert 'Keep this copy' not in page
-    assert 'The other copy comes along with Both copies report.' in page
+    assert 'The other copy is a dependency of Both copies report.' in page
     bridge.act('/keep-copy', {'key': 'dashboard:same@owner-secret-1'})
     assert state.owner_question() == 'copies'
     bridge.act('/owner', {'mode': 'source', 'both': '1'})
@@ -188,17 +188,17 @@ def test_a_super_metric_and_a_deleted_view_are_good_to_know_in_plain_words(tmp_p
     state = PageState(str(source))
     bridge = Bridge(state)
     html = choose(bridge, 'dashboard:dashboard-private-id')
-    assert 'One widget will be empty' in visible(html)     # on the row, before Review
+    assert 'One empty widget' in visible(html)     # on the row, before Review
     choose(bridge, 'supermetric:' + sm)
     # No owner to choose: the dashboard in this export belongs to nobody.
-    assert 'Dashboard owner (not needed, no dashboards chosen)' in visible(state.render())
+    assert 'Dashboard owner (no dashboards selected)' in visible(state.render())
     page = visible(go(bridge, 'review'))
-    assert 'Ready to save' in page and 'Good to know, nothing to decide' in page
-    assert 'Summary: one widget will be empty' in page
-    assert '1 super metric arrives switched off' in page
+    assert 'Ready to save' in page and 'Warnings' in page
+    assert 'Summary: one empty widget' in page
+    assert 'One super metric is not enabled after import' in page
     page = visible(bridge.act('/issue', {'id': 'i-dashboard:dashboard-private-id'})['html'])
-    assert ('Its widget "Capacity view" shows a view that is not in this export, most likely because '
-            'the view was deleted on the source.') in page
+    assert ('The widget "Capacity view" shows a view that is not in the export, most likely deleted on the '
+            'source.') in page
     for private in ('viewDefinitionId', 'dashboard-private-id', 'view-private-id', 'widget-private-id'):
         assert private not in page
     out = tmp_path / 'warnings-out.zip'
@@ -206,8 +206,8 @@ def test_a_super_metric_and_a_deleted_view_are_good_to_know_in_plain_words(tmp_p
     page = visible(state.render())
     assert out.exists() and 'Bundle saved' in page
     checklist = out.with_name('warnings-out-checklist.txt').read_text()
-    assert 'Switch on 1 super metric' in checklist and 'Tick Demand.' in checklist
-    assert 'Expect one empty widget on Summary' in checklist and 'Capacity view' in checklist
+    assert 'Enable 1 super metric' in checklist and '      - Demand' in checklist
+    assert 'Check one empty widget on Summary' in checklist and 'Capacity view' in checklist
     for private in ('viewDefinitionId', 'dashboard-private-id', 'view-private-id'):
         assert private not in page and private not in checklist
     state.log.close()
@@ -218,7 +218,7 @@ def test_a_private_dashboard_is_said_to_stay_private(tmp_path, config_dir):
     bridge = Bridge(state)
     choose(bridge, 'dashboard:d2@owner-secret-2')
     page = visible(go(bridge, 'owner'))
-    assert 'Dashboard 2 admin Private, as on the source' in page
+    assert 'Dashboard 2 admin Not shared' in page
     out = tmp_path / 'private.zip'
     save_to(state, out)
     assert out.exists()
@@ -269,9 +269,9 @@ def test_copies_stay_distinct_when_both_are_kept_and_in_the_report(tmp_path, con
     page = visible(bridge.act('/owner', {'mode': 'source', 'both': '1'})['html'])
     alice, bob = "Overview (Alice's copy)", "Overview (Bob's copy)"
     assert alice in page and bob in page
-    assert 'Both copies are kept' in page and '"The same user as on the source" is selected below.' in page
-    assert f'{bob} Bob Skipped if Bob is not on the target Private, as on the source' in page
-    assert 'Choosing this takes you back to pick one copy of Overview.' in page
+    assert 'Both copies are kept.' in page and '"Same owner as on the source"' in page
+    assert f'{bob} Bob Skipped if Bob does not exist on the target Not shared' in page
+    assert 'Selecting this option returns to the copy question for Overview.' in page
     out = tmp_path / 'both-owners.zip'
     save_to(state, out)
     assert out.exists()
@@ -315,7 +315,7 @@ def test_same_named_views_are_told_apart_without_showing_an_id(tmp_path, config_
     save_to(state, out)
     page = visible(bridge.act('/doc', {'k': 'report'})['html'])
     assert out.exists() and 'Capacity (id …1abcd)' in page and 'Capacity (id …2abcd)' in page
-    assert 'Bundle report' in page and 'What is inside (4)' in page
+    assert 'Bundle report' in page and 'Contents (4)' in page
     for ident in ids:
         assert ident not in page
     # The full ids are where support will look for them: at the end of the saved file.
@@ -356,8 +356,8 @@ def test_the_saved_report_keeps_the_technical_detail_at_its_end(tmp_path, config
     # On screen: the report a person reads, with nothing folded away and no
     # block of fixed-width text.
     assert out.exists() and '<details' not in html and '<pre' not in html
-    assert 'Chosen by you (2)' in page and 'Keep' in page and 'Keep group' in page
-    assert 'To do on the target' in page and 'The saved file ends with a technical section for support.' in page
+    assert 'Selected (2)' in page and 'Keep' in page and 'Keep group' in page
+    assert 'Tasks for the target' in page and 'The saved file ends with technical details for support.' in page
     assert 'unused custom group types' not in page
     saved = (tmp_path / 'subset-report.txt').read_text(encoding='utf-8')
     technical = saved.split('Technical detail, for support')[1]
@@ -447,10 +447,10 @@ def test_owner_merge_preserves_missing_binding_and_localized_values(tmp_path, co
     choose(bridge, 'dashboard:b@b')
     go(bridge, 'owner')
     review = visible(go(bridge, 'review'))
-    assert 'Dashboard b: one widget may stay empty under a shared owner' in review
-    assert 'Dashboard b: one of its texts is renamed inside the bundle' in review
+    assert 'Dashboard b: one widget can be empty under a shared owner' in review
+    assert 'Dashboard b: one text file is renamed inside the bundle' in review
     page = visible(bridge.act('/issue', {'id': 'merge-0'})['html'])
-    assert 'that tie cannot be kept, so the widget may stay empty on the target' in page
+    assert 'the binding cannot be kept, so the widget can be empty on the target' in page
     assert 'shared.title' not in review + page          # an internal name stays in the saved file
     out = tmp_path / 'combined.zip'
     save_to(state, out)

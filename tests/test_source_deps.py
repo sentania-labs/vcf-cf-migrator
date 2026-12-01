@@ -207,8 +207,8 @@ def test_what_the_export_does_not_hold_is_flagged_and_does_not_stop_the_bundle(e
     assert gaps[('widgetfile', 'shift-handover.txt')].classification == 'manual_file'
     assert not [gap for gap in gaps.values() if _graph.is_missing_dependency(gap)]
     badges = [catch.badge for catch in _insight.catches(graph, graph.nodes[HARDWARE])]
-    assert badges == ['Uses a capacity profile to check', 'One widget may show nothing',
-                      'Shows a text file you copy by hand']
+    assert badges == ['Uses a capacity profile to check', 'One widget may be empty',
+                      'Text file to copy manually']
     assert all(catch.task for catch in _insight.catches(graph, graph.nodes[HARDWARE]))
 
 
@@ -228,8 +228,8 @@ def test_an_export_without_configuration_files_says_so_and_does_not_refuse():
     assert HARDWARE not in _insight.build(graph).blocked
     catch = next(c for c in _insight.catches(graph, graph.nodes[HARDWARE]) if c.code == 'config-unknown')
     assert catch.badge == 'Uses 2 configuration files to check'
-    assert 'This export holds no configuration files' in catch.text
-    assert 'make the export again with configuration files ticked' in catch.text
+    assert 'The export holds no configuration files' in catch.text
+    assert 'export again with configuration files selected' in catch.text
     assert 'Host Hardware: a required configuration file host-kpis is missing from the export. This export ' \
            'holds no configuration files' in _selection.render(graph, selection)
 
@@ -239,15 +239,15 @@ def test_what_a_bundle_cannot_carry_is_said_at_review_and_in_the_report(export_p
     state = PageState(str(export_path))
     dispatch(state, '/select', {'key': HARDWARE, 'on': '1'})
     assert _insight.outside(state.graph, state.selection.keys) == [
-        'Host Hardware: a capacity profile it uses (not a custom profile in this export)',
+        'Host Hardware: a capacity profile it uses (not a custom profile in the export)',
         'Host Hardware: configuration file "fan-kpis" (not among the exported files)',
         'Host Hardware: text file "shift-handover.txt" (not part of an export)']
     dispatch(state, '/go', {'to': 'review'})
     page = visible(state.render())
-    assert ('3 things it uses are not something a bundle can carry; they are under "Good to know" below, '
-            'and what to do about each is on your checklist.') in page
+    assert ('Three references are outside what a bundle can carry. They are listed under Warnings and on the '
+            'checklist.') in page
     report = _tasks.blocks_text(state.report_blocks())
-    assert 'Used, and not something a bundle can carry (3)' in report
+    assert 'Outside the bundle (3)' in report
     assert '  - Host Hardware: text file "shift-handover.txt" (not part of an export)' in report
     state.log.close()
 
@@ -271,20 +271,20 @@ def test_the_profile_task_names_every_profile_and_every_policy():
     keys = [n.key for n in graph.nodes.values() if n.kind == 'customprofile']
     task = next(t for t in _tasks.build_tasks(graph, _selection.close(graph, keys)) if t.id == 'profile')
     text = ' '.join(task.steps)
-    assert task.title == 'Switch on 40 custom profiles' and ' more' not in text
+    assert task.title == 'Enable 40 custom profiles' and ' more' not in text
     for n in range(count):
         assert f'Size {n:02d}' in text
-    assert sum('was switched on in the policy Production' in step for step in task.steps) == count
+    assert sum('was enabled in the policy Production' in step for step in task.steps) == count
 
 
 def test_the_bulk_add_button_says_how_many_it_adds(export_path, config_dir):
     state = PageState(str(export_path))
     dispatch(state, '/filter', {'f': 'configfile'})
-    assert 'Add all 4 of these' in visible(state.render())
+    assert 'Add all 4' in visible(state.render())
     dispatch(state, '/filter', {'f': 'dashboard'})
     page = visible(state.render())
     addable = len(state.addable())
-    assert 0 < addable < 9 and f'Add {addable} of these 9' in page
+    assert 0 < addable < 9 and f'Add {addable} of 9' in page
     dispatch(state, '/add-shown', {})
     assert len([k for k in state.picked if k.startswith('dashboard:')]) == addable
     state.log.close()
@@ -302,7 +302,7 @@ def test_what_the_export_holds_is_said_from_what_is_in_it_not_from_the_count():
     assert not {'configfile', 'customprofile'} & graph.complete_types
     texts = ' '.join(c.text for c in _insight.catches(graph, graph.nodes[HARDWARE]))
     assert 'holds no configuration files' not in texts and 'holds no custom profiles' not in texts
-    assert 'holds the source’s configuration files without that one' in texts
+    assert 'holds the configuration files of the source, but not this one' in texts
     assert 'holds no configuration files' not in _selection.render(
         graph, _selection.close(graph, [HARDWARE]))
 
@@ -315,7 +315,7 @@ def test_an_export_without_custom_profiles_flags_the_reference_without_refusing(
     assert gaps[('customprofile', MEDIUM)].classification == 'profile_not_carried'
     _selection.refuse_missing_dependencies(graph, _selection.close(graph, [HARDWARE]))
     text = _insight.catches(graph, graph.nodes[HARDWARE])[0].text
-    assert 'This export holds no custom profiles' in text
+    assert 'The export holds no custom profiles' in text
 
 
 # ---------------------------------------------------------------------------
@@ -386,14 +386,14 @@ def test_a_carried_custom_profile_gets_the_policy_task(export_path):
     graph = _graph.build_graph(members.data)
     tasks = _tasks.build_tasks(graph, _selection.close(graph, [HARDWARE]))
     task = next(t for t in tasks if t.id == 'profile')
-    assert task.title == 'Switch on 1 custom profile'
-    assert task.why.startswith('A custom profile does nothing until a policy uses it.')
-    assert any('tick Medium VM' in step for step in task.steps)
+    assert task.title == 'Enable 1 custom profile'
+    assert task.why.startswith('A custom profile has no effect until a policy uses it.')
+    assert any('select Medium VM' in step for step in task.steps)
     # A real export identifies a policy by key, and says which kind of
     # object the profile was switched on for.
-    assert task.steps[-1] == ('On the source, Medium VM was switched on in the policy '
+    assert task.steps[-1] == ('On the source, Medium VM was enabled in the policy '
                               'Production (for ClusterComputeResource).')
-    assert task.know == '1 custom profile does nothing until a policy uses it'
+    assert task.know == 'One custom profile has no effect until a policy uses it'
     assert not [t for t in _tasks.build_tasks(graph, _selection.close(
         graph, ['configfile:topowidget/rack-layout.xml'])) if t.id == 'profile']
 
@@ -407,17 +407,17 @@ def test_the_window_lists_both_kinds_and_says_what_a_dashboard_needs(export_path
     assert 'Custom profiles' in page and 'Configuration files' in page
     dispatch(state, '/focus', {'key': HARDWARE})
     page = visible(state.render())
-    for words in ('Needs 4 other things', 'Medium VM', 'host-kpis.xml',
-                  'Uses a capacity profile to check.', 'One widget may show nothing.',
-                  'Shows a text file you copy by hand.', 'Not a custom profile in this export',
+    for words in ('Dependencies (4)', 'Medium VM', 'host-kpis.xml',
+                  'Uses a capacity profile to check.', 'One widget may be empty.',
+                  'Text file to copy manually.', 'Not a custom profile in the export',
                   'Not among the exported files', 'Not part of an export',
-                  'Also listed, in amber: 3 things that are not in this export but do not stop this moving.'):
+                  'Amber: three references not in the export. They do not block the move.'):
         assert words in page, words
-    assert 'Not in this export' not in page.replace('Not a custom profile in this export', '')
+    assert 'Not in this export' not in page.replace('Not a custom profile in the export', '')
     dispatch(state, '/select', {'key': HARDWARE, 'on': '1'})
     titles = [issue.title for issue in state.issues()]
     assert 'Host Hardware: uses a capacity profile to check' in titles
-    assert '1 custom profile does nothing until a policy uses it' in titles
+    assert 'One custom profile has no effect until a policy uses it' in titles
     assert not state.open_issues()
     state.log.close()
 
@@ -567,7 +567,7 @@ def test_the_wait_for_the_zip_is_bounded(monkeypatch):
 def test_any_other_refusal_of_the_zip_is_not_retried():
     c, opener = _client([dict(token='t'), _status('old', 1), _accepted(), _status(),
                          _http(400, b'{"apiErrorCode": 1500}')])
-    with pytest.raises(source.SourceError, match='No automatic export retry was made'):
+    with pytest.raises(source.SourceError, match='The export was not retried'):
         c.acquire('user', 'pass')
     assert sum(r.full_url.endswith('/zip') for r in opener.requests) == 1
 
@@ -691,9 +691,9 @@ def test_a_source_answer_replaces_missing_with_what_is_true():
     after = next(g for g in graph.missing_for(datastore) if g.kind == 'supermetric')
     assert after.classification == 'source_builtin' and not _graph.is_missing_dependency(after)
     catch = next(c for c in _insight.catches(graph, graph.nodes[datastore]) if c.code == 'built-in')
-    assert catch.badge == 'Uses something built in'
+    assert catch.badge == 'Uses built-in content'
     assert 'the super metric "Datastore Daily Delta"' in catch.text
-    assert 'It comes with VCF Operations itself or with a management pack' in catch.text
+    assert 'ships with VCF Operations or a management pack' in catch.text
     assert catch.task[0] == 'Check that the target has the super metric "Datastore Daily Delta"'
     assert datastore not in _insight.build(graph).blocked
     profile = _gaps(graph)[('customprofile', demo_export.PROFILE_BUILT_IN)]
@@ -701,16 +701,16 @@ def test_a_source_answer_replaces_missing_with_what_is_true():
     # target. It is never reported as built in with nothing to do.
     assert profile.classification == 'source_profile' and profile.name == 'Rack unit'
     needed = _insight.catches(graph, graph.nodes[HARDWARE])[0]
-    assert needed.badge == 'Needs a capacity profile on the target'
+    assert needed.badge == 'Capacity profile required on the target'
     assert 'the capacity profile "Rack unit"' in needed.text and 'Nothing is missing' not in needed.text
-    assert needed.task[0] == 'Make sure the target has the capacity profile "Rack unit"'
+    assert needed.task[0] == 'Ensure the target has the capacity profile "Rack unit"'
 
 
 @pytest.mark.parametrize('verdict, code, badge, words', [
-    ('object', 're-pin', 'Shows one particular object',
-     'The source says that is an object it watches, not content, and objects are not moved.'),
-    ('gone', 'gone-on-source', 'Uses something deleted on the source',
-     'the source does not have it any more'),
+    ('object', 're-pin', 'Widget bound to an object',
+     'The source reports an inventory object, not content, and inventory objects are not moved.'),
+    ('gone', 'gone-on-source', 'Uses content deleted on the source',
+     'which the source no longer has'),
 ])
 def test_an_object_and_a_deleted_thing_each_say_what_to_do(verdict, code, badge, words):
     members = _members()
@@ -741,13 +741,13 @@ def test_a_reference_the_source_did_not_answer_stays_as_it_was():
 
 def test_the_sentence_about_the_answers_counts_each_kind():
     text = answers_sentence({'asked': 5, 'builtin': 2, 'object': 1, 'gone': 1, 'unanswered': 1})
-    assert text == ('The app asked the source about 5 things the export does not hold: 2 are built in, '
-                    '1 is an object to point a widget at again and 1 no longer exists there. 1 got no '
-                    'answer and is still treated as missing.')
+    assert text == ('The source was queried about five references that are not in the export: two built in, '
+                    'one inventory object to bind again and one deleted on the source. One reference got '
+                    'no answer and is still treated as missing.')
     assert answers_sentence({'asked': 1, 'unanswered': 1}) == (
-        'The app asked the source about 1 thing the export does not hold and got no answer.')
+        'The source was queried about one reference that is not in the export and gave no answer.')
     assert answers_sentence({'asked': 250, 'builtin': 200, 'unanswered': 50}).endswith(
-        '50 got no answer and are still treated as missing. It asks about 200 at most.')
+        '50 references got no answer and are still treated as missing. The limit is 200 queries.')
 
 
 class _StandIn:
@@ -782,10 +782,10 @@ def test_a_download_says_what_was_left_out_and_what_the_source_answered(monkeypa
                                      export_password='e', export_password2='e'))
     assert state.screen == 'choose' and state.source_dropped == ('CUSTOM_PROFILES',)
     note = visible(state.note.html)
-    assert 'This VCF Operations could not export custom profiles.' in note
-    assert 'It is an older version, so the app carried on without them.' in note
-    assert ('The app asked the source about 3 things the export does not hold: 1 is built in. '
-            '2 got no answer and are still treated as missing.') in note
+    assert 'The source could not export custom profiles.' in note
+    assert 'It is an older version. The export omits them.' in note
+    assert ('The source was queried about three references that are not in the export: one built in. '
+            'Two references got no answer and are still treated as missing.') in note
     # Asked: the missing super metric and the two profiles this export no
     # longer explains. Not the deleted view, the configuration file or the text file.
     assert state.graph.source_asked == 3 and state.graph.source_unanswered == 2
@@ -794,13 +794,13 @@ def test_a_download_says_what_was_left_out_and_what_the_source_answered(monkeypa
     dispatch(state, '/select', {'key': datastore, 'on': '1'})
     dispatch(state, '/select', {'key': HARDWARE, 'on': '1'})
     issues = {issue.id: issue for issue in state.issues()}
-    assert issues['dropped'].title == 'The source could not export custom profiles'
+    assert issues['dropped'].title == 'Not exported by the source: custom profiles'
     assert issues['dropped'].group == 'know' and not state.open_issues()
     dispatch(state, '/go', {'to': 'review'})
     dispatch(state, '/issue', {'id': 'dropped'})
     page = visible(state.render())
-    assert 'Custom profiles are not in this export, so the bundle cannot carry any.' in page
-    assert 'make it again by hand' in page and 'Nothing to decide here.' in page
+    assert 'Custom profiles are not in the export, so the bundle carries none.' in page
+    assert 'create it again on the target' in page and 'No decision required.' in page
     titles = [task.title for task in state.tasks()]
     assert 'Check that the target has the super metric "Datastore Daily Delta"' in titles
     state.close_source()

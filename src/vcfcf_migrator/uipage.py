@@ -431,8 +431,8 @@ CLIENT_JS = r"""
     return run().then(swap).catch(function (err) {
       // Without this the window just stops responding to a button, with
       // nothing on screen to say why.
-      banner(failed || ('That did not work, and the screen below may be out of date. Try again; if it keeps '
-        + 'happening, save a support report from Help and settings. (' + err + ')'));
+      banner(failed || ('The action failed and the screen may be out of date. Try again. If the error '
+        + 'recurs, save a support report in Help and settings. (' + err + ')'));
     }).finally(function () {
       busy = false;
       clearTimeout(slowTimer);
@@ -467,7 +467,7 @@ CLIENT_JS = r"""
       el.textContent = 'Testing…';
       el.disabled = true;
       return call(function () { return api().test_connection(data); },
-                  'The sign-in could not be tested. Check the address and try again.');
+                  'The login test failed. Check the address.');
     }
     return act(path, data);
   }
@@ -501,7 +501,7 @@ CLIENT_JS = r"""
     serverQ = q.value;
     api().find(q.value).then(function (res) {
       if (seq !== findSeq || !res) { return; }
-      ['list', 'cnt', 'addall'].forEach(function (id) {
+      ['list', 'cnt', 'addall', 'addnote'].forEach(function (id) {
         var el = $(id);
         if (el && (id in res)) { el.innerHTML = res[id]; }
       });
@@ -522,12 +522,12 @@ CLIENT_JS = r"""
     if (test) { test.disabled = !filled; }
     if (mismatch) { mismatch.hidden = !(v('c-epw2') && v('c-epw') !== v('c-epw2')); }
     if (say) {
-      say.textContent = certOpen ? 'Choose one of the two certificate options above to continue.'
-        : (filled && match) ? '' : 'Fill in the address, user name and password, and type the export password twice, to continue.';
+      say.textContent = certOpen ? 'Select a certificate option to continue.'
+        : (filled && match) ? '' : 'Type the address, user name, password and export password (twice) to continue.';
     }
     if (hint) {
-      hint.textContent = filled ? 'Checks the address, user name and password. Starts nothing.'
-        : 'Fill in the address, user name and password to test them.';
+      hint.textContent = filled ? 'Checks the address, user name and password. No export is started.'
+        : 'Type the address, user name and password to test.';
     }
   }
 
@@ -647,7 +647,10 @@ def button(act: str, text: str, primary: bool = False, large: bool = False, off:
            ident: str = '', focus: bool = False, **data) -> str:
     """One button that runs a registered action. *text* is plain text."""
     classes = 'lat-btn' + (' lat-btn--primary' if primary else '') + (' btn-lg' if large else '')
+    label = data.pop('label', '')
     attrs = ''.join(f' data-{name.replace("_", "-")}="{e(value)}"' for name, value in data.items())
+    if label:
+        attrs += f' aria-label="{e(label)}" title="{e(label)}"'
     return (f'<button type="button" class="{classes}" data-act="{e(act)}"{attrs}'
             + (f' id="{e(ident)}"' if ident else '') + (' data-autofocus' if focus else '')
             + (' disabled' if off else '') + f'>{e(text)}</button>')

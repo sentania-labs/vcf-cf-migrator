@@ -483,11 +483,11 @@ def test_the_log_file_is_one_tick_box_with_nothing_else_around_it(state, tmp_pat
     state.screen = 'help'
     page = visible(state.render())
     # Off until asked for, and nothing about it to read until it is on.
-    assert 'Keep a log file on this computer' in page and 'How much to record' not in page
-    assert 'A log file holds real names, so keep it private and send the support report instead.' in page
+    assert 'Write log file' in page and 'How much to record' not in page
+    assert 'A log file contains real names. Send the support report instead.' in page
     dispatch(state, '/log', {'on': '1'})
     page = visible(state.render())
-    assert 'Writing to Downloads / vcf-content-migrator.log' in page
+    assert 'Log file: Downloads / vcf-content-migrator.log' in page
     assert 'How much to record' not in page and 'Change…' not in page
     assert (home / 'Downloads' / 'vcf-content-migrator.log').exists()
     dispatch(state, '/log', {'on': '0'})
@@ -500,9 +500,9 @@ def test_the_log_file_is_one_tick_box_with_nothing_else_around_it(state, tmp_pat
 def test_the_support_report_button_says_what_the_file_holds(state):
     state.screen = 'help'
     page = visible(state.render())
-    assert 'Save a support report (diagnostics)' in page
-    assert ('Real names, file locations and ids are swapped for stand-ins such as "dashboard 3". '
-            'Passwords are never recorded.') in page
+    assert 'Save support report' in page
+    assert ('Names, file locations and IDs are replaced by placeholders such as "dashboard 3". '
+            'Passwords are not recorded.') in page
 
 
 def test_saving_a_log_file_setting_turns_the_log_on(tmp_path, export_zip, config_dir):

@@ -267,7 +267,7 @@ def test_the_window_has_no_switch_past_the_gate_only_an_answer_per_choice(config
     assert 'type="checkbox"' not in main_part
     assert re.search(r'lat-btn--primary[^>]*data-act="/leave"', main_part)
     assert not re.search(r'lat-btn--primary[^>]*data-act="/keep-in"', main_part)
-    assert ('I have checked this already exists on the target. Keep it in anyway' in main_part)
+    assert ('Keep in bundle: dependency exists on the target' in main_part)
     assert re.search(r'id="next"[^>]*disabled', page)
     state.log.close()
 
@@ -353,21 +353,21 @@ def test_the_page_refuses_a_save_with_an_unanswered_missing_dependency_and_write
     state.toggle(DASH, on=True)
     # Ticking is allowed, and says at once that Review will ask.
     assert DASH in state.picked
-    assert 'not in this export' in state.note.text
-    assert 'You will be asked at the Review step whether to keep it.' in state.note.text
+    assert 'Missing dependency' in state.note.text
+    assert 'Review asks for a decision.' in state.note.text
     out = tmp_path / "page.zip"
     save_to(state, out)
     assert not out.exists() and state.save_state != 'saved'
     assert state.screen == 'review'
     issue, = state.open_issues()
-    assert issue.title.endswith('needs something this export does not have')
+    assert 'missing super metric' in issue.title
     assert len(issue.hard) == len(state.selection.missing_dependencies()) > 0
     state.issue = issue.id
     page = visible(state.render())
-    assert '1 thing to decide before you can save' in page
+    assert 'Decisions required: 1' in page
     # Every missing dependency of this choice is named, in words, with the
     # path from the choice to it. No id is shown for any of them.
-    assert f'the super metric "{ABSENT_SM_NAME}", which is not in this export' in page
+    assert f'the super metric "{ABSENT_SM_NAME}", which is not in the export' in page
     for ident in (ABSENT_VIEW_ID, ABSENT_SM_ID, GROUP_POLICY_ID):
         assert ident not in page
     state.log.close()
@@ -378,14 +378,14 @@ def test_the_page_says_so_before_review(config_dir, export_zip):
     key = f"view:{VIEW_IDS[1]}"
     dispatch(state, '/focus', {'key': key})
     page = visible(state.render())
-    assert 'Needs something not in this export' in page          # on the row
-    assert 'Needs something that is not in this export.' in page  # in its panel
-    assert 'Review will ask you to confirm' in page
+    assert 'Missing dependency' in page          # on the row
+    assert 'Requires ' in page  # in its panel
+    assert 'Review asks for confirmation' in page
     assert ABSENT_SM_ID not in page
     # It is kept out of a bulk add, like everything else that needs a decision.
     state.add_shown()
     assert key not in state.picked
-    assert 'that need something this export does not have' in state.note.text
+    assert 'with a missing dependency' in state.note.text
     state.log.close()
 
 
@@ -400,17 +400,17 @@ def test_keeping_it_in_is_explicit_and_is_written_down(config_dir, export_zip, t
     state.screen = 'review'
     page = visible(state.render())
     assert 'Ready to save' in page
-    assert 'except 1 thing you confirmed is already on the target' in page
+    assert 'except one dependency confirmed as existing on the target' in page
     out = tmp_path / "kept.zip"
     save_to(state, out)
     assert out.exists() and state.save_state == 'saved'
     report = out.with_name('kept-report.txt').read_text(encoding='utf-8')
-    assert 'Kept in against the usual advice' in report
-    assert report.count('You confirmed that it already exists on the target.') == missing
-    assert f'missing dependencies kept in by decision: {missing}' in report
+    assert 'Kept by decision' in report
+    assert report.count('Confirmed as existing on the target.') == missing
+    assert f'Missing dependencies kept by decision: {missing}' in report
     checklist = out.with_name('kept-checklist.txt').read_text(encoding='utf-8')
-    assert checklist.count('Confirm that ') == missing
-    assert 'You kept it in because you had checked that the target already has it.' in checklist
+    assert checklist.count('Verify the ') == missing
+    assert 'It was kept on the basis that the target has it.' in checklist
     # And on the last screen, as tasks to tick.
     assert sum(1 for task in state.tasks() if task.id.startswith('confirm-')) == missing
     state.log.close()
@@ -438,7 +438,7 @@ def test_the_page_saves_a_clean_selection_and_lists_the_policy(config_dir, expor
     state.toggle(DASH_CLEAN, on=True)
     state.toggle(GROUP, on=True)
     assert not state.open_issues()
-    assert 'The group arrives without a policy of its own' in [i.title for i in state.issues()]
+    assert 'One custom group is imported without its own policy' in [i.title for i in state.issues()]
     out = tmp_path / "clean.zip"
     save_to(state, out)
     assert state.save_state == 'saved' and state.built_path == str(out)

@@ -485,7 +485,7 @@ def build_bundle(members: Dict[str, bytes], member_order: Sequence[str], graph: 
     becomes a line on the checklist.
     """
     if not keep_ownership and not target_user.strip():
-        raise ValueError('Enter a target user name')
+        raise ValueError('Type a target user name')
     target_user = target_user.strip()
     refuse_missing_dependencies(graph, selection, accepted_missing)
     same_id = same_id_dashboard_lines(graph, selection.keys, keep_ownership)

@@ -185,10 +185,10 @@ def test_the_page_does_not_call_a_pulled_in_dashboard_left_out(tmp_path):
     # so it needs a decision too and is not added in bulk. One other
     # unfinished dashboard is left out as well.
     assert len(state.picked) == 1
-    assert 'Not added, because each needs a decision from you: 3 things that carry a warning' in state.note.text
+    assert 'Skipped, because each needs a decision: 3 with a warning' in state.note.text
     state.toggle(f'dashboard:{FINISHED}@{OWNER}', True)
     assert f'dashboard:{HOLLOW}@{OWNER}' in state.selection_keys()
-    assert 'Loading dashboard, which it uses, never finished loading on the source' in state.note.text
+    assert 'Loading dashboard, a dependency, never finished loading on the source' in state.note.text
     state.log.close()
 
 
@@ -230,19 +230,19 @@ def state(export):
 def test_the_list_marks_them_and_the_panel_explains(state):
     page = visible(state.render())
     assert page.count('Never finished loading') >= 3   # the filter and two rows
-    assert page.count('left out unless ticked') == 2
-    assert ('Opened synthetic.zip. It holds 4 things you can move. 2 dashboards never finished loading '
-            'on the source; they are marked and left out unless you tick them.') in state.note.text
+    assert page.count('excluded unless selected') == 3
+    assert ('Opened synthetic.zip. Content: ') in state.note.text and (
+        'Two dashboards never finished loading on the source. They are marked and excluded unless '
+        'selected.') in state.note.text
     dispatch(state, '/focus', {'key': f'dashboard:{HOLLOW}@{OWNER}'})
     page = visible(state.render())
-    assert ('Never finished loading on the source. VCF Operations could not finish setting this dashboard '
-            'up there: it was waiting for the ExampleSqlAdapter adapter, the resource kind '
-            'ExampleSqlAdapter / Database and the object Example World (Example / world).') in page
+    assert ('Never finished loading on the source. It was waiting for the ExampleSqlAdapter adapter, the '
+            'resource kind ExampleSqlAdapter / Database and the object Example World (Example / world).') in page
     # What it needs is unknown, which is not the same as needing nothing.
-    assert 'What it needs is unknown' in page and 'Needs nothing else' not in page
+    assert 'Dependencies unknown' in page and 'No dependencies' not in page
     dispatch(state, '/focus', {'key': f'dashboard:{HOLLOW_BARE}@{OWNER}'})
     page = visible(state.render())
-    assert 'and the export does not say why' in page
+    assert 'The export does not state why.' in page
     for word in INTERNAL_WORDS:
         assert word not in page
 
@@ -256,23 +256,23 @@ def test_adding_everything_shown_skips_them(state):
     state.add_shown()
     assert len(state.picked) == 2
     assert not [k for k in state.picked if state.graph.nodes[k].hollow]
-    assert ('Added 2 things. Not added, because each needs a decision from you: '
-            '2 things that carry a warning.') in state.note.text
+    assert ('Added two selections. Skipped, because each needs a decision: '
+            '2 with a warning.') in state.note.text
 
 
 def test_ticking_one_works_and_review_waits_for_an_answer(state, tmp_path):
     key = f'dashboard:{HOLLOW}@{OWNER}'
     state.toggle(key, True)
     assert key in state.picked
-    assert 'It never finished loading on the source' in state.note.text
-    assert 'You will be asked at the Review step whether to keep it.' in state.note.text
+    assert 'Never finished loading on the source' in state.note.text
+    assert 'Review asks for a decision.' in state.note.text
     issue, = state.open_issues()
     assert issue.title == 'Loading dashboard: never finished loading on the source'
     dispatch(state, '/go', {'to': 'review'})
     page = visible(state.render())
-    assert '1 thing to decide before you can save' in page
-    assert 'It was waiting for the ExampleSqlAdapter adapter' in page and 'The source tried 3 times.' in page
-    assert 'Leave out Loading dashboard (recommended)' in page and 'Keep it in anyway' in page
+    assert 'Decisions required: 1' in page
+    assert 'It was waiting for the ExampleSqlAdapter adapter' in page and 'The source retried three times.' in page
+    assert 'Leave out Loading dashboard' in page and 'Keep in bundle' in page
     for word in INTERNAL_WORDS:
         assert word not in page
     # Until it is answered there is nothing to save.
@@ -282,14 +282,14 @@ def test_ticking_one_works_and_review_waits_for_an_answer(state, tmp_path):
     state.keep_in(issue.id)
     assert not state.open_issues()
     page = visible(state.render())
-    assert ('The exception is Loading dashboard: it never finished loading, so the export does not record '
-            'what it needs.') in page
+    assert ('Not checked: Loading dashboard (it never finished loading, so the export does not record its '
+            'dependencies).') in page
     assert any(task.title == 'Repair Loading dashboard' for task in state.tasks())
     save_to(state, out)
     assert out.exists() and state.save_state == 'saved'
     report = out.with_name('kept-report.txt').read_text()
-    assert 'Kept in against the usual advice' in report
-    assert 'Loading dashboard: Loading dashboard never finished loading on the source and arrives empty.' in report
+    assert 'Kept by decision' in report
+    assert 'Loading dashboard: Loading dashboard never finished loading on the source and is empty.' in report
     assert 'Warning: 1 dashboard not finished loading on the source' in report
     assert 'Repair Loading dashboard' in out.with_name('kept-checklist.txt').read_text()
 
@@ -364,10 +364,10 @@ def test_the_page_refuses_it_and_keeps_the_open_export(export, tmp_path):
     assert state.open_error == {'kind': 'incomplete', 'name': 'e.zip', 'declared': 7, 'found': 0}
     assert state.zip_path == str(export) and state.graph is not None and len(state.picked) == 1
     page = visible(state.render())
-    assert 'This export is missing its dashboards' in page
-    assert 'It says it holds 7 dashboards, but none of them are inside.' in page
-    assert 'synthetic.zip is still open and your 1 choice is untouched.' in page
-    assert 'What to do:' in page
+    assert 'Export is missing dashboards' in page
+    assert 'It lists seven dashboards, but none are inside.' in page
+    assert 'synthetic.zip stays open. One selection unchanged.' in page
+    assert 'Action:' in page
     first = PageState()
     first.open_export(str(broken))
     assert first.graph is None and first.open_error['kind'] == 'incomplete'

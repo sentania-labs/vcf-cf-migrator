@@ -88,7 +88,7 @@ def waiting_on(entry_keys) -> List[str]:
                 elif text not in out:
                     out.append(text)
     if unnamed:
-        out.append(plural(unnamed, "item the export does not name", "items the export does not name"))
+        out.append(plural(unnamed, "object the export does not name", "objects the export does not name"))
     return out
 
 

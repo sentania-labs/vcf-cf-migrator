@@ -68,17 +68,17 @@ def test_first_run_asks_one_question_and_shows_the_six_steps(config_dir):
     state = PageState()
     page = state.render()
     text = visible(page)
-    assert 'What do you want to move?' in text
-    assert 'Choose the export file…' in text and 'Sign in and download…' in text
-    assert 'No export yet? Make one like this:' in text
+    assert 'Open export' in text
+    assert 'Select export file…' in text and 'Log in and download…' in text
+    assert 'Create an export on the source' in text
     # The steps, in order, and the first one is where you are.
     positions = [text.index(STEP_NAMES[step]) for step in STEPS]
     assert positions == sorted(positions)
-    assert '<span class="step now" aria-current="step"><span class="n">1</span>Open an export</span>' in page
+    assert '<span class="step now" aria-current="step"><span class="n">1</span>Open export</span>' in page
     # Nothing to go to yet, so no step is a button.
     assert 'class="step" data-act' not in page
-    assert 'Working from' not in text
-    assert 'Everything happens on this computer. The export file is only read, never changed.' in text
+    assert 'Export:' not in text
+    assert 'The export file is never modified.' in text
     # One filled button: the way forward.
     assert (main_of(page) + foot_of(page)).count('lat-btn--primary') == 1
     state.log.close()
@@ -87,7 +87,7 @@ def test_first_run_asks_one_question_and_shows_the_six_steps(config_dir):
 def test_the_header_names_the_export_and_has_no_version_or_id(state):
     page = state.render()
     header = page.split('<header')[1].split('</header>')[0]
-    assert 'VCF Content Migrator' in header and 'Working from <b>fixture-export.zip</b>' in header
+    assert 'VCF Content Migrator' in header and 'Export: <b>fixture-export.zip</b>' in header
     assert 'Help and settings' in header
     assert not re.search(r'\d+\.\d+\.\d+', header)
     assert '<title>VCF Content Migrator</title>' in page
@@ -95,8 +95,8 @@ def test_the_header_names_the_export_and_has_no_version_or_id(state):
 
 def test_one_screen_at_a_time_each_with_one_next_step(state):
     act(state, '/select', key=SM_EMPTY, on='1')
-    headings = {'open': 'Open a different export', 'choose': 'Find by name', 'review': 'Ready to save',
-                'save': 'Save the bundle', 'help': 'How this works'}
+    headings = {'open': 'The current export stays open until the new export is read.', 'choose': 'Find by name', 'review': 'Ready to save',
+                'save': 'Save bundle', 'help': 'Workflow'}
     for screen, heading in headings.items():
         state.screen = screen
         page = state.render()
@@ -162,14 +162,14 @@ def test_every_object_is_listed_once_with_a_tick_box_and_a_plain_kind(state):
     assert len(keys) == len(set(keys)) == len(state.graph.nodes)
     assert page.count('type="checkbox"') == len(state.graph.nodes)
     text = visible(page)
-    assert f'All {len(state.graph.nodes)}' in text and f'Everything {len(state.graph.nodes)}' in text
-    for plain in ('Dashboards 4', 'Views 4', 'Super metrics 4', 'Groups 3', 'Notification rules 3',
+    assert f'All {len(state.graph.nodes)}' in text and f'All {len(state.graph.nodes)}' in text
+    for plain in ('Dashboards 4', 'Views 4', 'Super metrics 4', 'Custom groups 3', 'Notification rules 3',
                   'Outbound settings 1'):
         assert plain in text
     for internal in ('supermetric', 'customgroup', 'notificationrule', 'outboundsetting'):
         assert internal not in text
     # Each kind explains itself on hover.
-    assert 'title="A calculation built from other measurements, such as an average across a cluster."' in page
+    assert 'title="A metric calculated from other metrics, such as an average across a cluster."' in page
 
 
 def test_no_identifier_is_shown_anywhere_on_the_choose_screen(state):
@@ -186,21 +186,20 @@ def test_ticking_adds_what_it_needs_and_says_so(state):
     page = visible(act(state, '/select', key=HOST_RULE, on='1'))
     assert state.picked == [HOST_RULE]
     assert {HOST_TEMPLATE, MAIL, GROUP} <= state.selection_keys()
-    assert 'Added [Fixture] Host rule. 3 things it needs were added too.' in page
-    assert ('In your bundle: 4 things. 1 you chose, 3 added automatically because your choice needs '
-            'them.') in page
-    assert page.count('Added automatically') == 3
+    assert 'Added [Fixture] Host rule. Three dependencies added.' in page
+    assert 'In bundle: 4. Selected: 1. Added automatically: 3.' in page
+    assert page.count('Added automatically') == 4   # three badges and the count in the footer
     assert 'needed by [Fixture] Host rule' in page
     # What was added for you cannot be unticked on its own, and says why.
     html = state.render()
     box = html.split(f'id="tick-{uipage.anchor(MAIL)}"')[1].split('>')[0]
-    assert 'checked' in box and 'disabled' in box and 'was added automatically' in box
+    assert 'checked' in box and 'disabled' in box and 'added automatically' in box
     act(state, '/select', key=MAIL, on='0')
     assert MAIL in state.selection_keys()
     # Ticking something already there by need makes it your own choice.
     page = visible(act(state, '/select', key=MAIL, on='1'))
     assert MAIL in state.picked
-    assert 'It was already in the bundle because something else you chose needs it.' in page
+    assert 'Already in the bundle as a dependency of another selection.' in page
 
 
 def test_unticking_a_choice_another_choice_needs_keeps_it_in_and_says_why(state):
@@ -208,29 +207,29 @@ def test_unticking_a_choice_another_choice_needs_keeps_it_in_and_says_why(state)
     act(state, '/select', key=MAIL, on='1')
     page = visible(act(state, '/select', key=MAIL, on='0'))
     assert state.picked == [HOST_RULE] and MAIL in state.selection_keys()
-    assert ('Left out [Fixture] Mail relay (StandardEmailPlugin). It stays in the bundle because '
-            '[Fixture] Host rule needs it.') in page
+    assert ('Left out [Fixture] Mail relay (StandardEmailPlugin). Still in the bundle: '
+            '[Fixture] Host rule depends on it.') in page
     page = visible(act(state, '/select', key=HOST_RULE, on='0'))
     assert state.picked == [] and not state.selection_keys()
-    assert 'Left out [Fixture] Host rule. 3 things only it needed were left out too.' in page
-    assert 'Tick at least one thing to continue.' in page
+    assert 'Left out [Fixture] Host rule. Three dependencies only it needed were also left out.' in page
+    assert 'Select content to continue.' in page
 
 
 def test_the_panel_shows_what_it_is_what_it_needs_and_what_uses_it(state):
     page = visible(act(state, '/focus', key=HOST_RULE))
-    assert '[Fixture] Host rule Notification rule. Decides who is told when an alert is raised.' in page
-    assert 'Needs 3 other things' in page
-    assert 'These are in this export and come along automatically when you add it.' in page
+    assert '[Fixture] Host rule Notification rule. Defines who is notified when an alert is raised.' in page
+    assert 'Dependencies (3)' in page
+    assert 'All are in the export and are added automatically.' in page
     for needed in ('[Fixture] Host template', '[Fixture] Mail relay (StandardEmailPlugin)', GROUP_NAME):
-        assert needed in page.split('Needs 3 other things')[1]
+        assert needed in page.split('Dependencies (3)')[1]
     page = visible(act(state, '/focus', key=MAIL))
-    assert 'Needs nothing else' in page and 'It stands on its own.' in page
+    assert 'No dependencies' in page
     assert 'Used by' in page and '[Fixture] Host rule' in page.split('Used by')[1]
     # Something missing is in the list in red, counted in the heading, never an id.
     html = act(state, '/focus', key=f'supermetric:{SM_IDS[2]}')
-    assert 'Needs 1 other thing, 1 of them missing' in visible(html)
+    assert 'Dependencies (1), 1 missing' in visible(html)
     assert '<li class="gone">' in html and 'Not in this export' in html
-    assert 'Also listed, in amber' not in visible(html)
+    assert 'Amber:' not in visible(html)
     # Clicking a name in the tree goes to it, and the list follows.
     act(state, '/filter', f='dashboard')
     page = act(state, '/focus', key=MAIL, reveal='1')
@@ -258,7 +257,7 @@ def test_search_is_by_name_and_survives_ticking_and_looking(state):
     assert 'value="tier"' in page and visible(page).count('[Fixture] Web Tier') >= 2
     # Nothing matches: a designed empty state with a way out.
     page = visible(act(state, '/filter', f='customgroup', q='oracle'))
-    assert 'Nothing matches' in page and 'No names contain "oracle" in this part of the list.' in page
+    assert 'No matches' in page and 'No names contain "oracle" in this filter.' in page
     act(state, '/show-all')
     assert (state.filter_kind, state.filter_text) == ('all', '')
     # A kind the export does not have is ignored rather than emptying the list.
@@ -268,11 +267,11 @@ def test_search_is_by_name_and_survives_ticking_and_looking(state):
 
 def test_show_the_bundle_lists_choices_and_what_came_with_them(state):
     page = visible(act(state, '/filter', f='in'))
-    assert 'Your bundle is empty' in page and 'Tick things in the list to add them.' in page
+    assert 'Bundle is empty' in page and 'Select content in the list to add it.' in page
     act(state, '/select', key=HOST_RULE, on='1')
     act(state, '/filter', f='in')
     assert {n.key for n in state.visible_nodes()} == {HOST_RULE, HOST_TEMPLATE, MAIL, GROUP}
-    assert 'In your bundle 4' in visible(state.render())
+    assert 'In bundle 4' in visible(state.render())
 
 
 def test_add_all_of_these_adds_what_is_shown_skips_what_needs_a_decision_and_can_be_undone(state):
@@ -280,10 +279,10 @@ def test_add_all_of_these_adds_what_is_shown_skips_what_needs_a_decision_and_can
     act(state, '/filter', f='customgroup')
     page = visible(act(state, '/add-shown'))
     assert set(state.picked) == {SM_EMPTY, GROUP, WEB_TIER, 'customgroup:[Fixture] Edge Nodes'}
-    assert 'Added 3 things. Undo' in page
+    assert 'Added three selections' in page and 'Undo' in page
     assert state.undo
     page = visible(act(state, '/undo'))
-    assert state.picked == [SM_EMPTY] and 'Undone. Your bundle is as it was.' in page
+    assert state.picked == [SM_EMPTY] and 'Undone. The selection is restored.' in page
     # With no filter it takes everything that needs no decision, and says what it left.
     act(state, '/show-all')
     page = visible(act(state, '/add-shown'))
@@ -291,8 +290,8 @@ def test_add_all_of_these_adds_what_is_shown_skips_what_needs_a_decision_and_can
     assert not state.open_issues()
     left = [n for n in state.graph.ordered() if n.key not in state.selection_keys()]
     assert left and all(state.insight.needs_decision(n.key) for n in left)
-    assert 'Not added, because each needs a decision from you' in page
-    assert 'that need something this export does not have. Tick those yourself if you want them.' in page
+    assert 'Skipped, because each needs a decision' in page
+    assert 'with a missing dependency. Select them individually.' in page
     # Nothing left to add in bulk: the button goes rather than doing nothing.
     assert 'id="add-shown"' not in state.render()
 
@@ -301,17 +300,17 @@ def test_emptying_the_bundle_asks_first(state):
     act(state, '/select', key=HOST_RULE, on='1')
     page = state.render()
     # Away from the add controls, and not a filled button.
-    assert 'Empty the bundle' in foot_of(page) and 'Empty the bundle' not in main_of(page)
+    assert 'Empty bundle' in foot_of(page) and 'Empty bundle' not in main_of(page)
     page = act(state, '/clear')
     assert state.picked == [HOST_RULE]
     text = visible(page)
-    assert 'Empty the bundle? This unticks the one thing you chose. Nothing is deleted from the export.' in text
+    assert 'Empty bundle Removes 1 selection' in text and 'The export is not changed.' in text
     assert re.search(r'lat-btn--primary[^>]*data-act="/ask-no"', page)        # the safe answer is the filled one
     act(state, '/escape')
     assert state.picked == [HOST_RULE] and state.ask is None
     act(state, '/clear')
     page = visible(act(state, '/ask-yes'))
-    assert state.picked == [] and 'Your bundle is empty again.' in page
+    assert state.picked == [] and 'Bundle emptied.' in page
     # With nothing chosen there is nothing to ask.
     act(state, '/clear')
     assert state.ask is None
@@ -319,12 +318,12 @@ def test_emptying_the_bundle_asks_first(state):
 
 def test_the_preview_is_a_picture_over_the_whole_window_with_no_ids(state):
     act(state, '/focus', key=DASH)
-    assert 'See what it looks like' in visible(state.render())
+    assert 'Preview' in visible(state.render())
     page = act(state, '/preview', key=DASH)
     text = visible(page)
-    assert state.preview_key == DASH and 'Real layout, made-up numbers' in text
-    assert ('This is a picture to help you recognise it. The widget titles, columns and layout come from '
-            'the export. The names and numbers are invented, because the app has no live data.') in text
+    assert state.preview_key == DASH and 'Real layout, sample values' in text
+    assert ('Widget titles, columns and layout come from the export. Names and values are samples, because '
+            'the app has no live data.') in text
     assert 'Close preview' in text and '[Fixture] Cluster Overview' in text
     # The technical lines the command line's preview prints are not drawn here:
     # no id line, no "derived by hash" banner, no notes for an admin, no id.
@@ -355,14 +354,14 @@ def test_a_large_export_draws_a_window_of_the_list_and_still_adds_all_of_it(conf
     page = state.render()
     assert page.count('class="it') == LIST_LIMIT
     text = visible(page)
-    assert f'Showing the first {LIST_LIMIT} of {LIST_LIMIT + 400}.' in text
+    assert f'The first {LIST_LIMIT} of {LIST_LIMIT + 400} are shown.' in text
     assert f'All {LIST_LIMIT + 400}' in text
     parts = Bridge(state).find('metric 069')
     assert parts['cnt'] == f'10 of {LIST_LIMIT + 400}' and parts['list'].count('class="it') == 10
     Bridge(state).find('')
     state.add_shown()
     assert len(state.picked) == LIST_LIMIT + 400
-    assert f'In your bundle: {LIST_LIMIT + 400} things.' in visible(state.render())
+    assert f'In bundle: {LIST_LIMIT + 400}.' in visible(state.render())
     # The long lists on Review are windowed the same way.
     state.screen, state.issue = 'review', 'contents'
     assert visible(state.render()).count('Leave out') == LIST_LIMIT
@@ -410,17 +409,17 @@ def test_the_page_still_works_with_no_export_open(config_dir):
 def test_review_says_where_things_stand_and_lists_what_is_inside(state):
     act(state, '/select', key=HOST_RULE, on='1')
     page = visible(act(state, '/go', to='review'))
-    assert 'Ready to save Everything the export says this bundle needs is inside it.' in page
-    assert 'Good to know, nothing to decide' in page
-    assert 'The group arrives without a policy of its own' in page
-    assert 'For reference' in page and 'What is in the bundle (4)' in page
-    assert 'This was checked against the export only. The app cannot see the target.' in page
-    assert ('In the bundle: 1 group, 1 notification rule, 1 notification template, 1 outbound setting.') in page
+    assert 'Ready to save Every dependency that the export lists is in the bundle.' in page
+    assert 'Warnings' in page
+    assert 'One custom group is imported without its own policy' in page
+    assert 'Summary' in page and 'Bundle contents (4)' in page
+    assert 'Checked against the export only, not against the target.' in page
+    assert ('In bundle: 1 custom group, 1 notification rule, 1 notification template, 1 outbound setting.') in page
     page = visible(act(state, '/issue', id='contents'))
-    assert 'You chose (1)' in page and 'Added automatically (3)' in page
+    assert 'Selected (1)' in page and 'Added automatically (3)' in page
     assert 'needed by [Fixture] Host rule' in page
     page = visible(act(state, '/issue', id='todo'))
-    assert 'Nothing to do now. After you save, the last step walks you through these one at a time.' in page
+    assert 'The checklist is shown task by task after saving.' in page
     assert 'Import fixture-export-bundle.zip' in page
 
 
@@ -430,13 +429,13 @@ def test_leaving_something_out_at_review_says_what_went_with_it_and_can_be_undon
     act(state, '/go', to='review')
     page = visible(act(state, '/leave', key=HOST_RULE))
     assert state.picked == [SM_EMPTY] and state.screen == 'review'
-    assert 'Left out [Fixture] Host rule. 3 things only it needed went with it:' in page and 'Undo' in page
+    assert 'Left out [Fixture] Host rule. Removed with it:' in page and 'Undo' in page
     act(state, '/undo')
     assert state.picked == [HOST_RULE, SM_EMPTY]
     # Leaving the last thing out goes back to choosing rather than to an empty review.
     act(state, '/leave', key=HOST_RULE)
     page = visible(act(state, '/leave', key=SM_EMPTY))
-    assert state.screen == 'choose' and 'Your bundle is empty. Tick something to carry on.' in page
+    assert state.screen == 'choose' and 'Bundle is empty. Select content to continue.' in page
 
 
 def test_a_post_cannot_get_past_review(state, tmp_path):
@@ -474,15 +473,15 @@ def test_the_saved_screen_lets_the_report_and_checklist_be_read_in_place(state, 
     act(state, '/select', key=HOST_RULE, on='1')
     save_to(state, tmp_path / 'read-me.zip')
     page = visible(state.render())
-    assert 'Bundle saved 4 things saved to your' in page
-    assert 'Nothing has been imported yet: that is the next step, on the target.' in page
+    assert 'Bundle saved Saved in ' in page
+    assert 'Nothing is imported yet.' in page
     for name in ('read-me.zip', 'read-me-report.txt', 'read-me-checklist.txt'):
         assert name in page and (tmp_path / name).is_file()
-    assert 'Next: import on the target →' in page
+    assert 'Next: import on target →' in page
     page = visible(act(state, '/doc', k='report'))
-    assert 'read-me-report.txt' in page and 'Bundle report' in page and 'Chosen by you (1)' in page
-    assert 'Added because they are needed (3)' in page and '(needed by [Fixture] Host rule)' in page
-    assert 'What was checked' in page and 'The target was not looked at.' in page
+    assert 'read-me-report.txt' in page and 'Bundle report' in page and 'Selected (1)' in page
+    assert 'Added as dependencies (3)' in page and '(needed by [Fixture] Host rule)' in page
+    assert 'Checks' in page and 'The target was not examined.' in page
     act(state, '/escape')
     page = visible(act(state, '/doc', k='checklist'))
     assert 'Checklist for the target' in page and 'Import read-me.zip' in page
@@ -490,8 +489,8 @@ def test_the_saved_screen_lets_the_report_and_checklist_be_read_in_place(state, 
     assert state.doc == ''
     # What is on screen is what is in the files.
     saved = (tmp_path / 'read-me-report.txt').read_text()
-    assert saved.startswith('Bundle report\n=============\nread-me.zip, made from fixture-export.zip')
-    assert 'Chosen by you (1)' in saved and '  - [Fixture] Host rule' in saved
+    assert saved.startswith('Bundle report\n=============\nread-me.zip, from fixture-export.zip')
+    assert 'Selected (1)' in saved and '  - [Fixture] Host rule' in saved
     checklist = (tmp_path / 'read-me-checklist.txt').read_text()
     for task in state.tasks():
         assert task.title in checklist
@@ -507,27 +506,27 @@ def test_the_last_step_walks_the_checklist_one_task_at_a_time(state, tmp_path):
     page = visible(act(state, '/go', to='target'))
     tasks = state.tasks()
     assert [task.id for task in tasks] == ['import', 'grp']
-    assert 'Now, on the target' in page and 'The bundle is saved but not imported.' in page
-    assert 'Step 1 of 2' in page and 'Import done.zip' in page and 'I have done this' in page
+    assert 'Import on target' in page and 'Complete the tasks in order on the target VCF Operations.' in page
+    assert 'Task 1 of 2' in page and 'Import ' in page and 'Mark done' in page
     # The answer is under the part of the panel that scrolls, not inside it,
     # so a long task in a small window cannot push it out of sight.
     around = enclosing(state.render(), 'done')
     assert any('answer' in classes for classes, _scrolls in around)
     assert not any(scrolls for _classes, scrolls in around)
     assert 'open Administration, then Content, then Import' in page
-    assert '0 of 2 done. You can stop here and do the rest later from the saved checklist.' in page
-    assert 'Stop for now' in page
+    assert 'Done: 0 of 2. The saved checklist has the remaining tasks.' in page
+    assert 'Close checklist' in page
     page = visible(act(state, '/tick', id='import', on='1'))
-    assert state.task == 'grp' and '1 of 2 done.' in page and 'Step 2 of 2' in page
-    assert 'You have ticked the import. Work through the rest in order.' in page
+    assert state.task == 'grp' and 'Done: 1 of 2.' in page and 'Task 2 of 2' in page
+    assert 'Import done. Complete the remaining tasks in order.' in page
     page = visible(act(state, '/finish', on='1'))
-    assert 'Stopped for now, 1 task still to do' in page and 'You can close the app now.' in page
+    assert 'Open tasks: 1' in page and 'One checklist task remains open.' in page
     act(state, '/finish', on='0')
     page = visible(act(state, '/tick', id='grp', on='1'))
-    assert '2 of 2 done. Nothing left to do.' in page and 'Finish' in page
+    assert 'Done: 2 of 2.' in page and 'Finish' in page
     page = act(state, '/finish', on='1')
-    assert 'You have ticked everything' in visible(page)
-    assert 'This app cannot see the target, so it is going by your ticks.' in visible(page)
+    assert 'All tasks done' in visible(page)
+    assert 'The app cannot check the target and relies on these marks.' in visible(page)
     assert '<div class="foot">' not in page
     # A tick can be taken back, and a task that is not on the list is ignored.
     act(state, '/finish', on='0')
@@ -541,8 +540,8 @@ def test_the_last_step_walks_the_checklist_one_task_at_a_time(state, tmp_path):
 
 def test_the_import_task_says_which_password_the_target_will_ask_for(state, tmp_path):
     act(state, '/select', key=SM_EMPTY, on='1')
-    typed = 'it is the one that was typed when the export was made on the source'
-    made_up = 'type the export password you made up when you signed in to the source'
+    typed = 'type the password that was set when the export was created on the source'
+    made_up = 'type the export password that was set for the download'
     assert typed in ' '.join(state.tasks()[0].steps)
     save_to(state, tmp_path / 'file.zip')
     assert typed in (tmp_path / 'file-checklist.txt').read_text()
@@ -552,5 +551,5 @@ def test_the_import_task_says_which_password_the_target_will_ask_for(state, tmp_
     assert made_up in ' '.join(state.tasks()[0].steps)
     save_to(state, tmp_path / 'fetched.zip')
     assert made_up in (tmp_path / 'fetched-checklist.txt').read_text()
-    assert 'Keep the export password you made up when you signed in' in visible(state.render())
+    assert 'Keep the export password' in visible(state.render())
     state.source_snapshot = None

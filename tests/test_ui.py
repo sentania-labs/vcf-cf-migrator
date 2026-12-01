@@ -37,12 +37,12 @@ def test_help_shows_the_version_the_settings_and_a_way_back(server):
     status, body = _post(server, '/help', {})
     assert status == 'rendered'
     text = visible(body)
-    assert f"You have version {__version__}." in text
+    assert f"Version {__version__}." in text
     # The version is one plain line here and nowhere in the header.
     assert __version__ not in body.split('<header')[1].split('</header>')[0]
-    assert 'Help and settings' in text and '← Back to where I was' in text
+    assert 'Help and settings' in text and '← Back' in text
     assert 'id="theme-light"' in body and 'id="theme-dark"' in body
-    assert 'How this works' in text and 'What the words mean' in text
+    assert 'Workflow' in text and 'Open glossary' in text
     # Nothing is folded away.
     assert '<details' not in body
     _, body = _post(server, '/back', {})

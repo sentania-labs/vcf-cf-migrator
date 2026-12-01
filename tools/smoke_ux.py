@@ -297,11 +297,11 @@ def main():
                 real_picker = page.file_picker
 
                 # ---- Job 1: open an export -------------------------------------------
-                see('What do you want to move?', 'Choose the export file…', 'or drop the ZIP file here')
+                see('Open export', 'Select export file…', 'Drop ZIP file here')
                 wait_for(lambda: 'Update available: version 99.0.0' in text())
                 look('01-first-run')
                 click('help-button'); see('Help and settings'); click('help-back')
-                see('What do you want to move?')
+                see('Open export')
                 # The computer's own file window, opened in Downloads; cancelling is not an error.
                 done = arm_dialog(None, expect_directory=downloads)
                 click('pick-export', wait=False); wait_for(done.is_set); settle()
@@ -310,7 +310,7 @@ def main():
                 done = arm_dialog(good, 'native-open-export', expect_directory=downloads)
                 click('pick-export', wait=False); wait_for(done.is_set)
                 wait_for(reading.is_set)
-                see('Reading ops-prod-content-export.zip', 'Cancelling changes nothing.')
+                see('Reading ops-prod-content-export.zip', 'Nothing changes until reading finishes.')
                 wait_for(lambda: js("document.getElementById('secs').textContent") not in ('0', None), 5)
                 look('02-reading')
                 click('cancel-job', wait=False)
@@ -320,8 +320,8 @@ def main():
                 done = arm_dialog(good)
                 click('pick-export', wait=False); wait_for(done.is_set)
                 wait_for(lambda: page.graph is not None and ready())
-                see('Opened ops-prod-content-export.zip.', 'It holds 36 things you can move.',
-                    'Working from ops-prod-content-export.zip')
+                see('Opened ops-prod-content-export.zip.', 'Content: 9 dashboards',
+                    'Export: ops-prod-content-export.zip')
                 look('03-choose-just-opened')
                 page.file_picker = real_picker
 
@@ -331,10 +331,10 @@ def main():
                 fill('q', 'host hard')
                 wait_for(lambda: js("document.getElementById('cnt').textContent") == '1 of 36')
                 press('Host Hardware', '.nmb')
-                see('Needs 4 other things', 'Medium VM', 'host-kpis.xml',
-                    'Uses a capacity profile to check.', 'One widget may show nothing.',
-                    'Shows a text file you copy by hand.',
-                    'Also listed, in amber: 3 things that are not in this export but do not stop this moving.')
+                see('Dependencies (4)', 'Medium VM', 'host-kpis.xml',
+                    'Uses a capacity profile to check.', 'One widget may be empty.',
+                    'Text file to copy manually.',
+                    'Amber: three references not in the export.')
                 look('03b-choose-profile-and-configuration-file')
                 fill('q', '')
                 wait_for(lambda: js("document.getElementById('cnt').textContent").startswith('9 of'))
@@ -346,25 +346,24 @@ def main():
                 press('Datastore Health', '.nmb')
                 # One thing is missing and one widget is merely empty: the heading, the red
                 # box and the yellow box all have to say so.
-                see('Needs 3 other things, 1 of them missing', 'Datastore Daily Delta', 'Not in this export',
-                    'One widget will be empty', 'An indented item is needed by the one above it.',
-                    'Also listed, in amber: 1 thing that is not in this export but does not stop this moving.')
+                see('Dependencies (3), 1 missing', 'Datastore Daily Delta', 'Not in this export',
+                    'One empty widget', 'Amber: one reference not in the export.')
                 gone('2 of them missing')
                 assert js("document.getElementById('q').value") == 'data'
                 look('04-choose-needs-something-missing')
-                press('See what it looks like'); see('Real layout, made-up numbers', 'Close preview')
+                press('Preview'); see('Real layout, sample values', 'Close preview')
                 look('05-preview', contrast=False)
                 click('close-preview')
                 fill('q', 'oracle')
-                wait_for(lambda: 'Nothing matches' in text())
+                wait_for(lambda: 'No matches' in text())
                 look('06-choose-nothing-matches')
-                press('Show everything')
+                press('Show all')
                 wait_for(lambda: js("document.getElementById('cnt').textContent") == 'All 36')
 
                 # ---- Job 3: choose content, see what was added automatically ----------
                 tick('Capacity Overview', 'admin')
-                see('Added Capacity Overview', '7 things it needs were added too.',
-                    'In your bundle: 8 things.', '1 you chose, 7 added automatically')
+                see('Added Capacity Overview', 'Seven dependencies added.',
+                    'In bundle: 8.', 'Selected: 1. Added automatically: 7.')
                 assert js("document.querySelectorAll('.it input:checked:disabled').length") == 7
                 press('Capacity Overview', '.nmb')
                 look('07-choose-added-automatically')
@@ -373,109 +372,109 @@ def main():
                 js('document.getElementById(%s).focus()' % json.dumps(first))
                 click(first)
                 assert js('document.activeElement.id') == first
-                press('Show the bundle', '.linkbtn'); see('In your bundle')
+                press('Show bundle', '.linkbtn'); see('In bundle')
                 assert js("document.querySelectorAll('.it').length") == len(page.selection.keys)
                 click('rail-all')
-                click('add-shown'); see('Not added, because each needs a decision from you', 'Undo')
+                click('add-shown'); see('Skipped, because each needs a decision', 'Undo')
                 look('08-choose-added-all')
                 press('Undo', '.linkbtn'); see('Undone.')
                 assert len(page.picked) == 2
-                press('Empty the bundle', '.linkbtn'); see('Empty the bundle?', 'Keep my choices')
+                press('Empty bundle', '.linkbtn'); see('Empty bundle', 'Keep selections')
                 look('09-empty-the-bundle-question')
                 click('ask-no')
                 assert len(page.picked) == 2
 
                 # ---- Job 4: who will own the dashboards --------------------------------
                 tick('Capacity Overview', 'dana.reyes')
-                see('You now have both copies of this dashboard.')
+                see('Both copies are selected.')
                 click('next')
-                see('First: which copy of Capacity Overview do you want?', 'The copy owned by admin',
-                    'The copy owned by dana.reyes', 'Both, under their original owners')
+                see('Copies of Capacity Overview', 'Copy owned by admin',
+                    'Copy owned by dana.reyes', 'Both copies, original owners')
                 look('10-owner-two-copies')
                 click('keep-both')
-                see('Both copies are kept', 'Who should own these 4 dashboards on the target?')
+                see('Both copies are kept.', 'Dashboard owner on the target')
                 look('11-owner-same-user-after-keeping-both')
                 click('own-admin')
-                see('First: which copy of Capacity Overview do you want?')
+                see('Copies of Capacity Overview')
                 press('Keep this copy')
-                see('was left out of the bundle', 'Who should own these 3 dashboards on the target?',
-                    'Safest', 'May fail', 'Warning: The import, or the owner mapping, may fail')
+                see('Left out the copy of Capacity Overview', 'Dashboard owner on the target',
+                    'Safest', 'May fail', 'Warning: The import or the owner mapping can fail')
                 assert js("document.querySelectorAll('input[name=own]').length") == 2
                 assert js("document.querySelectorAll('main select, main input.lat-input').length") == 0
                 look('12-owner-the-normal-question')
                 click('own-source')
-                see('Skipped if dana.reyes is not on the target',
-                    'Whole dashboard skipped if the target has no such group')
+                see('Skipped if dana.reyes does not exist on the target',
+                    'Dashboard skipped if the target lacks the group')
                 look('13-owner-same-user-as-on-the-source')
                 click('next')
-                see('Ready to save', 'The import may fail if a dashboard owner is not on the target')
-                click('issue-' + anchor('k-users')); see('Change the owner choice')
+                see('Ready to save', 'The import can fail if a dashboard owner does not exist on the target')
+                click('issue-' + anchor('k-users')); see('Change owner')
                 look('14-review-same-user-reminder')
-                press('Change the owner choice'); click('own-admin')
+                press('Change owner'); click('own-admin')
 
                 # ---- Job 5: review and understand every warning --------------------------
                 click('step-choose')
                 for name in ('SQL Server Estate', 'Monthly Capacity Report', 'Page the capacity team',
                              'Datastore Health'):
                     tick(name)
-                see('You will be asked at the Review step whether to keep it.')
+                see('Review asks for a decision.')
                 look('15-choose-with-warnings')
                 click('next'); click('next')
-                see('4 things to decide before you can save', 'Decide before saving',
-                    'Good to know, nothing to decide', 'For reference')
+                see('Decisions required: 4', 'Decisions required',
+                    'Warnings', 'Summary')
                 assert js("document.getElementById('next').disabled")
                 look('16-review-decisions-needed')
-                see('Leave out SQL Server Estate (recommended)', 'Keep it in anyway')
-                click('leave-out'); see('Left out SQL Server Estate.', 'Undo', '3 things to decide')
-                press('Undo', '.linkbtn'); see('4 things to decide')
-                click('keep-in'); see('3 things to decide', 'Importing yours overwrites the target’s copy for good.')
+                see('Leave out SQL Server Estate', 'Keep in bundle')
+                click('leave-out'); see('Left out SQL Server Estate.', 'Undo', 'Decisions required: 3')
+                press('Undo', '.linkbtn'); see('Decisions required: 4')
+                click('keep-in'); see('Decisions required: 3', 'Importing overwrites the copy on the target.')
                 look('17-review-replaces-a-built-in-dashboard')
                 click('keep-in')
                 see('Page the capacity team needs the outbound setting "On-call webhook"',
-                    'I have checked this already exists on the target. Keep it in anyway',
-                    'Open an export that has what is missing…')
+                    'Keep in bundle: dependency exists on the target',
+                    'Open export with dependencies…')
                 look('18-review-missing-dependency')
-                press('Open an export that has what is missing…')
-                see('You are looking for an export that also contains the outbound setting "On-call webhook".')
+                press('Open export with dependencies…')
+                see('The export must contain the outbound setting "On-call webhook".')
                 look('19-open-looking-for')
                 press('← Back to ops-prod-content-export.zip'); click('next'); click('next')
-                click('keep-in'); see('1 thing to decide')
+                click('keep-in'); see('Decisions required: 1')
                 click('leave-out')
-                see('Ready to save', 'except 1 thing you confirmed is already on the target',
-                    'Kept in by your decision')
+                see('Ready to save', 'except one dependency confirmed as existing on the target',
+                    'Kept by decision')
                 assert not js("document.getElementById('next').disabled")
                 look('20-review-ready-to-save')
-                click('issue-' + anchor('contents')); see('You chose', 'Added automatically')
+                click('issue-' + anchor('contents')); see('Selected', 'Added automatically')
                 look('21-review-what-is-in-the-bundle')
                 count = len(page.tasks())
-                click('issue-' + anchor('todo')); see(f'{count} things to do on the target', 'Nothing to do now.')
+                click('issue-' + anchor('todo')); see(f'Checklist ({count})', 'The checklist is shown task by task after saving.')
                 look('22-review-after-import-preview')
 
                 # ---- Job 6: save the bundle and find the report ---------------------------
                 click('next')
-                see('Save the bundle', 'ops-prod-content-export-bundle.zip', 'In folder', 'Downloads')
+                see('Save bundle', 'ops-prod-content-export-bundle.zip', 'In folder', 'Downloads')
                 look('23-save-ready')
                 done = arm_dialog(downloads / 'capacity move', 'native-save-as', expect_directory=downloads)
                 click('pick-save', wait=False); wait_for(done.is_set); settle()
                 see('capacity move.zip')
                 click('save')
                 wait_for(lambda: page.save_state == 'saved' and ready())
-                see('Bundle saved', 'Three files were saved in Downloads', 'capacity move-report.txt',
+                see('Bundle saved', 'Saved files (3) in Downloads', 'capacity move-report.txt',
                     'capacity move-checklist.txt')
                 bundle = downloads / 'capacity move.zip'
                 assert read_export(bundle).counts()['dashboard'] == 5
                 look('24-save-saved')
-                click('read-report'); see('Bundle report', 'Kept in against the usual advice', 'What was checked')
+                click('read-report'); see('Bundle report', 'Kept by decision', 'Checks')
                 look('25-saved-report')
                 click('close-doc')
-                click('read-checklist'); see('Checklist for the target', 'Confirm that Page the capacity team')
+                click('read-checklist'); see('Checklist for the target', 'Verify the outbound setting')
                 look('26-saved-checklist')
                 js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))"); settle()
                 gone('Checklist for the target')
                 # The same name again: asked in the page, safe answer first.
                 page.save_state = 'ready'; js('window.migrator.refresh()'); settle()
-                click('save'); see('Downloads already has a file called capacity move.zip.',
-                                   'Save with a different name…', 'Replace the old file')
+                click('save'); see('capacity move.zip already exists in Downloads.',
+                                   'Choose different name…', 'Replace files')
                 assert js("document.getElementById('save').disabled")
                 look('27-save-file-exists')
                 # A folder that takes no new files.
@@ -483,8 +482,8 @@ def main():
                 locked.mkdir(); locked.chmod(0o500)
                 page.save_folder, page.save_state = locked, 'ready'
                 js('window.migrator.refresh()'); settle()
-                click('save'); see('Could not save in Reports.', 'That folder does not allow new files.',
-                                   'Choose a different folder…')
+                click('save'); see('Cannot write to Reports.', 'The folder does not allow new files.',
+                                   'Choose different folder…')
                 look('28-save-could-not-save')
                 locked.chmod(0o700)
                 page.save_folder, page.save_state = downloads, 'ready'
@@ -494,8 +493,8 @@ def main():
 
                 # ---- Job 7: what to do on the target ---------------------------------------
                 click('next')
-                see('Now, on the target', f'Step 1 of {count}', 'Import capacity move.zip', 'I have done this',
-                    f'0 of {count} done.')
+                see('Import on target', f'Task 1 of {count}', 'Import capacity move.zip', 'Mark done',
+                    f'Done: 0 of {count}.')
                 look('29-target-checklist')
                 def answer_in_view(control):
                     """The answer to a task is on screen without scrolling anything."""
@@ -508,75 +507,74 @@ def main():
                     assert not off, f'{control} is not in view on "{page.task}": {off}'
 
                 answer_in_view('done')
-                click('done'); see(f'1 of {count} done.', f'Step 2 of {count}', 'Switch on ')
+                click('done'); see(f'Done: 1 of {count}.', f'Task 2 of {count}', 'Enable ')
                 answer_in_view('done')
                 look('29b-target-long-task')
-                click('finish'); see(f'Stopped for now, {count - 1} tasks still to do', 'You can close the app now.')
+                click('finish'); see(f'Open tasks: {count - 1}', 'Saved files')
                 look('30-target-stopped-for-now')
-                press('Back to the checklist')
+                press('Back to checklist')
                 for _ in range(count - 1):
                     answer_in_view('done')
                     click('done')
-                see(f'{count} of {count} done.', 'Nothing left to do.')
-                click('finish'); see('You have ticked everything')
+                see(f'Done: {count} of {count}.')
+                click('finish'); see('All tasks done')
                 look('31-target-finished')
 
                 # ---- Job 8: recover from a bad or incomplete export -------------------------
-                press('Back to the checklist'); click('step-choose'); click('step-open')
-                see('Open a different export',
-                    'Your current export stays open until another one has been read successfully.')
+                press('Back to checklist'); click('step-choose'); click('step-open')
+                see('Open another export',
+                    'The current export stays open until the new export is read.')
                 picked = list(page.picked)
                 for file, title, shot in (
-                        ('damaged-download.zip', 'That file could not be opened', '32-open-damaged-file'),
-                        ('holiday-photos.zip', 'That ZIP is not a content export', '33-open-not-an-export'),
-                        ('export-missing-its-dashboards.zip', 'This export is missing its dashboards',
+                        ('damaged-download.zip', 'Cannot open file', '32-open-damaged-file'),
+                        ('holiday-photos.zip', 'Not a content export', '33-open-not-an-export'),
+                        ('export-missing-its-dashboards.zip', 'Export is missing dashboards',
                          '34-open-missing-its-dashboards'),
-                        ('empty-export.zip', 'That export has nothing in it to move', '35-open-empty-export')):
+                        ('empty-export.zip', 'Export is empty', '35-open-empty-export')):
                     choose_file(files[file])
-                    see(title, 'What to do:', 'ops-prod-content-export.zip is still open and your '
-                        f'{len(picked)} choices are untouched.')
+                    see(title, 'Action:', 'ops-prod-content-export.zip stays open.', 'selections unchanged.')
                     assert page.picked == picked and page.zip_path == str(good)
                     look(shot)
                 choose_file(good)
-                see('Read ops-prod-content-export.zip again?', 'No, keep working')
+                see('Reload ops-prod-content-export.zip', 'Keep current export')
                 look('36-open-read-again-question')
                 click('ask-no'); assert page.picked == picked
                 click('step-open'); choose_file(good); click('ask-yes')
                 wait_for(lambda: page.graph is not None and ready())
-                see(f'Your {len(picked)} choices were ticked again.',
-                    'What you decided at Review is asked again, because this is a different export.')
+                see(f'Restored {len(picked)} selections.',
+                    'Review decisions are reset for the new export.')
                 assert page.picked == picked and page.decided == {}
                 look('37-choose-choices-ticked-again')
 
                 # ---- Job 9: help and diagnostics --------------------------------------------
                 click('help-button')
-                see('Something not working?', 'Save a support report (diagnostics)', 'How this works',
-                    'What the words mean', 'You have version')
+                see('Support', 'Save support report', 'Workflow',
+                    'Open glossary', 'Version ')
                 look('38-help')
-                click('support-report'); see('to your Downloads folder.', 'Save another')
+                click('support-report'); see('in Downloads.', 'Save another report')
                 report = next(downloads.glob('support-report-*.txt'))
                 body = report.read_text()
                 assert json.loads(body.splitlines()[0])['kind'] == 'vcfcf-migrator-diagnostics'
                 for private in ('Capacity Overview', 'dana.reyes', str(scratch), 'On-call webhook'):
                     assert private not in body, 'a real name reached the support report'
                 look('39-help-support-report-saved')
-                press('Report a problem'); wait_for(lambda: opened == [ui.ISSUES_PAGE])
-                click('log-on'); see('Writing to Downloads / vcf-content-migrator.log'); gone('How much to record'); gone('Change…')
+                press('Report problem on GitHub'); wait_for(lambda: opened == [ui.ISSUES_PAGE])
+                click('log-on'); see('Log file: Downloads / vcf-content-migrator.log'); gone('How much to record'); gone('Change…')
                 assert (downloads / 'vcf-content-migrator.log').exists()
                 look('40-help-log-file-on')
                 click('log-on'); gone('Writing to')
-                click('gloss'); see('What the words mean', 'Never finished loading', 'Management pack')
+                click('gloss'); see('Glossary', 'Never finished loading', 'Management pack')
                 look('41-what-the-words-mean')
                 click('close-gloss')
-                press('Get it'); wait_for(lambda: opened[-1] == releases.RELEASE_PAGE)
+                press('Get update'); wait_for(lambda: opened[-1] == releases.RELEASE_PAGE)
                 click('theme-dark')
                 wait_for(lambda: js('document.documentElement.dataset.theme') == 'dark' and ready())
                 second = PageState(); assert second.theme == 'dark'; second.log.close()
                 look('42-help-dark')
-                click('help-back'); see('In your bundle')
+                click('help-back'); see('In bundle')
                 press('Datastore Health', '.nmb')
                 look('43-choose-dark')
-                click('next'); click('next'); see('Decide before saving', 'Good to know, nothing to decide')
+                click('next'); click('next'); see('Decisions required', 'Warnings')
                 look('44-review-dark')
                 click('help-button'); click('theme-light')
                 wait_for(lambda: js('document.documentElement.dataset.theme') == 'light' and ready())
@@ -584,49 +582,49 @@ def main():
 
                 # ---- Getting the export from VCF Operations ----------------------------------
                 click('step-choose'); click('step-open'); click('to-connect')
-                see('Sign in to the source', 'Make up a password for the export', 'Type it again')
+                see('Source login', 'Export password', 'Confirm export password')
                 assert js("document.getElementById('conn-go').disabled")
                 look('45-sign-in-empty-form')
                 fill('c-addr', address); fill('c-user', 'migration'); fill('c-pw', 'synthetic-password')
                 click('conn-test')
-                see('The server could not be verified',
-                    'This server uses a certificate your computer does not recognise.')
+                see('Certificate not trusted',
+                    'Certificate not trusted.')
                 assert js("document.getElementById('conn-go').disabled")
                 look('46-sign-in-certificate-problem')
                 done = arm_dialog(ca, 'native-certificate-file')
-                press('Use my company certificate file…', wait=False); wait_for(done.is_set); settle()
+                press('Select certificate file…', wait=False); wait_for(done.is_set); settle()
                 host = address.split('//')[1]
-                see(f'Using the certificate file standin-ca.pem for {host}.')
+                see(f'Certificate file: standin-ca.pem for {host}.')
                 # The choice is about this one server: typing another address drops it,
                 # and coming back means being asked again.
                 fill('c-addr', 'https://elsewhere.invalid')
-                wait_for(lambda: 'Using the certificate file' not in text())
+                wait_for(lambda: 'Certificate file:' not in text())
                 assert page.conn['cert'] is None
                 fill('c-addr', address); click('conn-test')
-                see('This server uses a certificate your computer does not recognise.')
+                see('Certificate not trusted.')
                 done = arm_dialog(ca, None)
-                press('Use my company certificate file…', wait=False); wait_for(done.is_set); settle()
-                see(f'Using the certificate file standin-ca.pem for {host}.')
-                wait_for(lambda: 'Found it. Sign-in choices loaded below.' in text())
-                assert 'An account from the company directory corp.example' in js(
+                press('Select certificate file…', wait=False); wait_for(done.is_set); settle()
+                see(f'Certificate file: standin-ca.pem for {host}.')
+                wait_for(lambda: 'Server found. Authentication sources loaded.' in text())
+                assert 'corp.example' in js(
                     "document.getElementById('c-src').innerText")
-                click('conn-test'); see('Signed in fine. Nothing was exported.')
+                click('conn-test'); see('Logged in. No export was started.')
                 assert js("document.getElementById('c-user').value") == 'migration'
                 fill('c-epw', 'export-pass'); fill('c-epw2', 'export-pas')
-                see('The two do not match yet.')
+                see('The passwords do not match.')
                 assert js("document.getElementById('conn-go').disabled")
                 fill('c-epw2', 'export-pass')
                 look('47-sign-in-ready')
                 fill('c-pw', 'wrong'); click('conn-go')
-                see('Could not sign in.', 'Type the password again.')
+                see('Login failed.', 'Type the password again.')
                 assert js("document.getElementById('c-pw').value") == ''
                 assert js("document.getElementById('c-epw').value") == 'export-pass'
                 look('48-sign-in-wrong-password')
                 fill('c-pw', 'synthetic-password')
                 slow['seconds'] = 1.5
                 click('conn-go', wait=False)
-                see('Getting your content', 'Signing in', 'Asking VCF Operations to prepare the export',
-                    'Downloading the export', 'Reading what is inside', 'Cancelling leaves the source untouched.')
+                see('Export download', 'Logging in', 'Preparing export on the source',
+                    'Downloading export', 'Reading export', 'Cancel stops the download.')
                 look('49-sign-in-downloading')
                 click('cancel-job', wait=False)
                 see('Cancelled.', 'Nothing was downloaded.'); settle()
@@ -635,14 +633,15 @@ def main():
                 time.sleep(2)
                 fill('c-pw', 'synthetic-password'); fill('c-epw', 'export-pass'); fill('c-epw2', 'export-pass')
                 click('conn-go', wait=False)
-                see('Switch to localhost', 'It was read successfully.')
+                see('Switch to localhost', 'The export was read successfully.')
                 look('50-sign-in-switch-question')
                 click('ask-yes')
                 wait_for(lambda: page.source_snapshot is not None and ready())
                 see('The downloaded export is kept only while the app is open',
-                    f'Your {len(picked)} choices were ticked again.',
-                    'The app asked the source about 2 things the export does not hold: 1 is a capacity '
-                    'profile the target needs. 1 got no answer and is still treated as missing.')
+                    f'Restored {len(picked)} selections.',
+                    'The source was queried about two references that are not in the export: one capacity '
+                    'profile required on the target. One reference got no answer and is still treated as '
+                    'missing.')
                 assert 'synthetic-password' not in json.dumps(page.log.snapshot())
                 assert 'export-pass' not in json.dumps(page.log.snapshot())
                 assert 'theme' in json.loads((scratch / 'settings' / 'settings.json').read_text())
@@ -653,7 +652,7 @@ def main():
                 first = page.source_name
                 assert first.startswith(host + ', fetched ')
                 assert js("document.querySelector('header .src').textContent").replace('\xa0', ' ') == (
-                    'Working from ' + first)
+                    'Export: ' + first)
 
                 def when_in_view():
                     """The header never cuts off when the export was fetched."""
@@ -667,14 +666,14 @@ def main():
                 fill('c-addr', address); fill('c-user', 'migration'); fill('c-pw', 'synthetic-password')
                 fill('c-epw', 'export-pass'); fill('c-epw2', 'export-pass')
                 click('conn-test')
-                see('This server uses a certificate your computer does not recognise.')
+                see('Certificate not trusted.')
                 done = arm_dialog(ca, None)
-                press('Use my company certificate file…', wait=False); wait_for(done.is_set); settle()
+                press('Select certificate file…', wait=False); wait_for(done.is_set); settle()
                 click('conn-go', wait=False)
-                see('Switch to localhost', 'It was read successfully.')
+                see('Switch to localhost', 'The export was read successfully.')
                 second = page.ask['name']
                 assert second != first and second.startswith(host + ', fetched ')
-                see(f'Switch to {second}?', f'Switching closes {first}.', f'Keep working on {first}')
+                see(f'Switch to {second}', f'Switching closes {first}.', f'Keep {first}')
                 assert when_in_view()
                 look('52-sign-in-same-server-again')
                 click('ask-no')

@@ -30,7 +30,7 @@ def test_policy_enablement_checklist_and_dashboard_notice(tmp_path):
     state = PageState()
     state.graph, state.insight = g, insight.build(g)
     state._set_picked(['dashboard:d', 'customgroup:Group'])
-    assert '1 super metric arrives switched off' in [i.title for i in state.issues()]
+    assert 'One super metric is not enabled after import' in [i.title for i in state.issues()]
     state.log.close()
     out = tmp_path / 'bundle.zip'
     result = bundle.build_bundle(members, list(members), g, picked, out)
@@ -40,9 +40,9 @@ def test_policy_enablement_checklist_and_dashboard_notice(tmp_path):
     assert not out.with_name('bundle-post-import.txt').exists()
     checklist = out.with_name('bundle-checklist.txt').read_text()
     assert checklist == result.checklist
-    assert 'Switch on 1 super metric' in checklist and 'Tick Metric.' in checklist
-    assert 'On the source, Metric was switched on in the policy Production.' in checklist
-    assert 'Group used the policy Production on the source.' in checklist
+    assert 'Enable 1 super metric' in checklist and '      - Metric\n' in checklist
+    assert '      - Metric: Production' in checklist
+    assert '      - Group: policy Production' in checklist
     assert 'Disabled' not in checklist
     # The technical detail stays with the report, for support.
     detail = result.policy_detail

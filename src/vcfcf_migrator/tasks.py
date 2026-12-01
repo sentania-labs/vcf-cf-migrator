@@ -17,7 +17,21 @@ from typing import List, Optional, Sequence
 
 from vcfcf_migrator import insight as _insight
 from vcfcf_migrator.graph import KIND_ORDER, Graph, Node, object_label
-from vcfcf_migrator.wording import kind_counts, kind_many, listing, plural, short_listing
+from vcfcf_migrator.wording import cap, kind_counts, kind_many, listing, plural, sp
+
+
+class Step(str):
+    """A step that is followed by a list the person works through, one name per
+    line. It is a string everywhere a step is read; the screen draws the list
+    under it and the saved checklist writes one name per line. Every name is
+    carried: a step never ends in "and N more"."""
+
+    items: List[str]
+
+    def __new__(cls, text: str, items: Sequence[str] = ()):
+        step = super().__new__(cls, text)
+        step.items = list(items)
+        return step
 
 
 @dataclass
@@ -34,9 +48,9 @@ class Task:
 # The systems a dashboard's data comes from, in words. Keyed by the adapter
 # kind the export records. Anything not listed is named as the export names it.
 SYSTEMS = {
-    'VMWARE': 'vCenter (the system that manages your virtual machines)',
-    'VirtualAndPhysicalSANAdapter': 'vSAN (your storage)',
-    'NSXTAdapter': 'NSX (your network virtualisation)',
+    'VMWARE': 'VMware vCenter',
+    'VirtualAndPhysicalSANAdapter': 'VMware vSAN',
+    'NSXTAdapter': 'VMware NSX',
 }
 # Not systems to connect: a group container, and VCF Operations itself.
 _NOT_SYSTEMS = {'', 'Container', 'vCenter Operations Adapter'}
@@ -99,9 +113,8 @@ def _single_objects(graph: Graph, dashboards: Sequence[Node]) -> List[str]:
                 continue
             if name.lower().endswith(' world') or kind.lower().endswith('world'):
                 continue
-            line = (f'{object_label(graph, node)}: the widget "{row.get("widget")}" shows one particular '
-                    f'object, "{name}". If the target has no object of that name, edit the widget and '
-                    'pick another.')
+            line = (f'{object_label(graph, node)}: the widget "{row.get("widget")}" shows the object "{name}". '
+                    'If the target has no object with that name, edit the widget and select another object.')
             if line not in out:
                 out.append(line)
     return out
@@ -110,11 +123,11 @@ def _single_objects(graph: Graph, dashboards: Sequence[Node]) -> List[str]:
 def build_tasks(graph: Graph, selection, keep_ownership: bool = False, target_user: str = 'admin',
                 bundle_name: str = 'bundle.zip', folder_name: str = '',
                 from_source: bool = False, confirmed=()) -> List[Task]:
-    """The ordered list of things to do on the target for this bundle.
+    """The ordered list of tasks to do on the target for this bundle.
 
-    *confirmed* is the missing dependencies the person kept in after saying
-    each already exists on the target. Every one becomes a task to confirm it
-    there after the import.
+    *confirmed* is the missing dependencies that were kept after the answer
+    that each already exists on the target. Every one becomes a task to
+    verify it there after the import.
     """
     nodes = [graph.nodes[k] for k in selection.keys if k in graph.nodes]
     dashboards = _owned_dashboards(graph, selection)
@@ -128,40 +141,38 @@ def build_tasks(graph: Graph, selection, keep_ownership: bool = False, target_us
         users = listing(owner_names(graph, dashboards))
         shared = [(n, directory_groups(graph, n)) for n in dashboards]
         out.append(Task(
-            'users', f'First, make sure these users exist on the target: {users}',
-            'Each dashboard goes to the same user as on the source. If one of these users is not on the '
-            'target, the import or the owner mapping may fail, and a dashboard whose owner is missing is '
-            'skipped.',
-            ['In VCF Operations on the target, open Administration, then Access Control.',
-             f'Look for each of these in the list of user accounts: {users}.']
-            + [f'Look for the group {listing(names)} there as well. {object_label(graph, n)} is shared with it, '
-               'and is skipped if the target has no such group.' for n, names in shared if names]
-            + ['If anything is missing, do not import yet. Come back to this app and choose '
-               '"The built-in admin user" instead.'],
-            know='The import may fail if a dashboard owner is not on the target'))
+            'users', f'Verify users on the target: {users}',
+            'Each dashboard is imported under its owner on the source. If a user does not exist on the '
+            'target, the import or the owner mapping can fail, and the dashboard is skipped.',
+            ['On the target, open Administration, then Access Control.',
+             f'Check that each user is in the list of user accounts: {users}.']
+            + [f'Check that the group {listing(names)} exists. {object_label(graph, n)} is shared with it '
+               'and is skipped if the group is missing.' for n, names in shared if names]
+            + ['If a user or group is missing, do not import. In this app, select Built-in admin user as '
+               'the owner and save the bundle again.'],
+            know='The import can fail if a dashboard owner does not exist on the target'))
     elif not keep_ownership and dashboards and target_user != 'admin':
         out.append(Task(
-            'users', f'First, make sure the user {target_user} exists on the target',
-            f'Every dashboard goes to the user {target_user}. If that user is not on the target, the '
-            'dashboards are skipped.',
-            ['In VCF Operations on the target, open Administration, then Access Control.',
-             f'Look for {target_user} in the list of user accounts.',
-             'If it is missing, do not import yet. Create the user first, or build the bundle again for '
-             'the built-in admin user.'],
-            know=f'The dashboards are skipped if the user {target_user} is not on the target'))
+            'users', f'Verify user {target_user} on the target',
+            f'Every dashboard is imported under {target_user}. If {target_user} does not exist on the '
+            'target, the dashboards are skipped.',
+            ['On the target, open Administration, then Access Control.',
+             f'Check that {target_user} is in the list of user accounts.',
+             f'If {target_user} is missing, create the user before the import, or save the bundle again '
+             'for the built-in admin user.'],
+            know=f'The dashboards are skipped if the user {target_user} does not exist on the target'))
 
-    where = f' from your {folder_name} folder' if folder_name else ''
+    where = f' from {folder_name}' if folder_name else ''
     out.append(Task(
         'import', f'Import {bundle_name}',
-        'This is the step that actually moves your content. Nothing has been changed on the target '
-        'until you do it.',
-        ['In VCF Operations on the target, open Administration, then Content, then Import.',
-         f'Choose {bundle_name}{where}.',
-         ('When it asks for a password, type the export password you made up when you signed in to the source.'
+        'Nothing changes on the target until this import runs.',
+        ['On the target, open Administration, then Content, then Import.',
+         f'Select {bundle_name}{where}.',
+         ('When prompted for a password, type the export password that was set for the download.'
           if from_source else
-          'If it asks for a password, it is the one that was typed when the export was made on the source. '
-          'This app never sees that password, so if someone else made the export, ask them.'),
-         'Start the import and wait until it says it has finished.']))
+          'If prompted for a password, type the password that was set when the export was created on the '
+          'source. This app does not see that password.'),
+         'Start the import and wait for it to finish.']))
 
     if metrics:
         count = plural(len(metrics), 'super metric')
@@ -171,23 +182,26 @@ def build_tasks(graph: Graph, selection, keep_ownership: bool = False, target_us
                                           graph.metric_policies.get(node.ident, [])))
             policies = [p for p in policies if p]
             if policies:
-                on_source.append(f'On the source, {object_label(graph, node)} was switched on in the '
-                                 f'{"policy" if len(policies) == 1 else "policies"} {listing(policies)}.')
+                on_source.append(f'{object_label(graph, node)}: {listing(policies)}')
+        steps = ['On the target, open the Operations menu, then Configurations, then Policy Definition.',
+                 'Select Default Policy and click Edit.',
+                 'Open Metrics and Properties, then expand Super Metrics.',
+                 # Every super metric is named: this list is the only place the
+                 # person can read which ones to select.
+                 Step(f'Select these {len(metrics)} super metrics:' if len(metrics) > 1
+                      else 'Select this super metric:', [object_label(graph, n) for n in metrics]),
+                 'Click Actions, then State, then Activate. Save.',
+                 'If Policy Definition lists several policies, apply this to the policy that the objects '
+                 'use. Ask the target administrator if the policy is unknown.']
+        if on_source:
+            steps.append(Step('Policies in which each super metric was enabled on the source:', on_source))
         out.append(Task(
-            'sm', f'Switch on {count}',
-            'Super metrics arrive switched off. Until they are switched on, the widgets that use them '
-            'stay empty.',
-            ['In VCF Operations on the target, open the Operations menu, then Configurations, then '
-             'Policy Definition.',
-             'Select Default Policy and choose Edit. (A policy is the set of rules VCF Operations applies '
-             'to your objects.)',
-             'Open Metrics and Properties, then expand Super Metrics.',
-             f'Tick {short_listing([object_label(graph, n) for n in metrics], 12)}.',
-             'Choose Actions, then State, then Activate. Save.',
-             'If Policy Definition lists more than one policy and you do not know which one your objects '
-             'use, ask whoever looks after the target before changing the others.']
-            + on_source[:12],
-            know=(f'{count} arrives switched off' if len(metrics) == 1 else f'{count} arrive switched off')))
+            'sm', f'Enable {count}',
+            'Imported super metrics are not enabled in any policy. Widgets that use them stay empty until '
+            'they are enabled.',
+            steps,
+            know=cap(sp(len(metrics), 'super metric')) + (' is not enabled' if len(metrics) == 1
+                                                       else ' are not enabled') + ' after import'))
 
     if profiles:
         count = plural(len(profiles), 'custom profile')
@@ -198,26 +212,24 @@ def build_tasks(graph: Graph, selection, keep_ownership: bool = False, target_us
             uses = list(dict.fromkeys(f'{policy} (for {kind})' if kind else policy
                                       for policy, kind in uses if policy))
             if uses:
-                on_source.append(f'On the source, {object_label(graph, node)} was switched on in the '
+                on_source.append(f'On the source, {object_label(graph, node)} was enabled in the '
                                  f'{"policy" if len(uses) == 1 else "policies"} {listing(uses)}.')
         one = len(profiles) == 1
         out.append(Task(
-            'profile', f'Switch on {count}',
-            'A custom profile does nothing until a policy uses it. Until then, the widgets that show '
-            'how many more machines of that size would fit stay empty.',
-            ['In VCF Operations on the target, open the Operations menu, then Configurations, then '
-             'Policy Definition.',
-             'Select Default Policy and choose Edit. (A policy is the set of rules VCF Operations applies '
-             'to your objects.)',
-             'Open Capacity, then choose the kind of object the numbers are worked out for, such as '
-             'Cluster Compute Resource.',
+            'profile', f'Enable {count}',
+            'A custom profile has no effect until a policy uses it. Capacity widgets that depend on it '
+            'stay empty.',
+            ['On the target, open the Operations menu, then Configurations, then Policy Definition.',
+             'Select Default Policy and click Edit.',
+             'Open Capacity and select the object type that the profile applies to, such as Cluster '
+             'Compute Resource.',
              # Every one is named: this list is the only place the person can
-             # read which profiles to tick.
-             f'Under Custom Profile, tick {listing([object_label(graph, n) for n in profiles])}. Save.',
-             'The numbers appear after the next capacity calculation, which can take until the next day.']
+             # read which profiles to select.
+             f'Under Custom Profile, select {listing([object_label(graph, n) for n in profiles])}. Save.',
+             'Capacity values appear after the next capacity calculation, which can take up to a day.']
             + on_source,
-            know=(f'{count} does nothing until a policy uses it' if one
-                  else f'{count} do nothing until a policy uses them')))
+            know=(f'{cap(sp(len(profiles), "custom profile"))} has no effect until a policy uses it' if one
+                  else f'{cap(sp(len(profiles), "custom profile"))} have no effect until a policy uses them')))
 
     if groups:
         own = [(n, [graph.policy_names.get(r.ident, '') for r in n.refs if r.kind == 'policy'])
@@ -226,31 +238,28 @@ def build_tasks(graph: Graph, selection, keep_ownership: bool = False, target_us
         steps = []
         if standard:
             steps.append((f'{object_label(graph, standard[0])} had no policy of its own' if len(standard) == 1
-                          else f'{len(standard)} of the groups had no policy of their own')
-                         + ' on the source. Nothing to do.')
-        for node, policies in own[:12]:
-            named = [p for p in policies if p]
-            steps.append(f'{object_label(graph, node)} used the policy {listing(named)} on the source.'
-                         if named else
-                         f'{object_label(graph, node)} had a policy of its own on the source. The export '
-                         'does not carry its name.')
-        if len(own) > 12:
-            steps.append(f'{len(own) - 12} more groups had a policy of their own.')
+                          else f'{cap(sp(len(standard), "custom group"))} had no policy of their own')
+                         + ' on the source. No action is needed.')
         if own:
-            steps += ['If you know which policy such a group should use: open Inventory, then Custom Groups, '
-                      'edit the group and pick it in the Policy box.',
-                      'If you do not know, leave it. The group works with the standard settings, and this '
-                      'can be changed later.']
+            lines = []
+            for node, policies in own:
+                named = [p for p in policies if p]
+                lines.append(f'{object_label(graph, node)}: policy {listing(named)}' if named else
+                             f'{object_label(graph, node)}: own policy, name not in the export')
+            steps.append(Step('Custom groups that had a policy of their own on the source:', lines))
+            steps += ['To assign a policy, open Inventory, then Custom Groups, edit the custom group and '
+                      'select the policy in the Policy box.',
+                      'If the policy is unknown, leave the custom group on Default Policy. This can be '
+                      'changed later.']
         one = len(groups) == 1
         out.append(Task(
-            'grp', 'Check the policy of ' + (f'the group {object_label(graph, groups[0])}' if one
-                                              else f'the {len(groups)} groups'),
-            'A policy is the set of rules VCF Operations applies to a set of objects: what is measured and '
-            'which alerts are on. Policies are not moved, so every group arrives on the standard one, '
-            'called Default Policy. That only matters for a group that had a special policy on the source.',
+            'grp', 'Check the policy of ' + (f'custom group {object_label(graph, groups[0])}' if one
+                                              else f'{len(groups)} custom groups'),
+            'Policies are not part of the bundle, so every custom group uses Default Policy after the '
+            'import. This matters only for a custom group that had its own policy on the source.',
             steps,
-            know=('The group arrives' if one else f'The {len(groups)} groups arrive')
-            + ' without a policy of ' + ('its' if one else 'their') + ' own'))
+            know=(f'{cap(sp(len(groups), "custom group"))} is imported without its own policy' if one
+                  else f'{cap(sp(len(groups), "custom group"))} are imported without their own policy')))
 
     if not keep_ownership:
         for node in dashboards:
@@ -260,11 +269,11 @@ def build_tasks(graph: Graph, selection, keep_ownership: bool = False, target_us
             name, group = object_label(graph, node), listing(shared)
             out.append(Task(
                 'share-' + node.key, f'Share {name} with {group} again',
-                f'On the source it was shared with {group}, from your company’s staff directory. With the '
-                'owner you chose, that sharing is not carried over.',
-                [f'Open the dashboard {name} on the target.', 'Choose Share.',
-                 f'Add {group}. If the target does not offer it, the target is not connected to your '
-                 'company directory; share with the individual users instead.']))
+                f'On the source it was shared with {group} (directory group). Sharing is not carried over '
+                'with the selected owner.',
+                [f'Open the dashboard {name} on the target.', 'Click Share.',
+                 f'Add {group}. If the target does not list it, the target is not connected to the same '
+                 'directory. Share with individual users instead.']))
 
     for node in nodes:
         for catch in _insight.catches(graph, node):
@@ -277,13 +286,13 @@ def build_tasks(graph: Graph, selection, keep_ownership: bool = False, target_us
         node = graph.nodes[gap.source_key]
         name, thing = object_label(graph, node), _insight.missing_phrase(gap)
         out.append(Task(
-            f'confirm-{number}-{gap.source_key}', f'Confirm that {name} found {thing}',
-            f'{name} needs {thing}, which is not in the bundle. You kept it in because you had checked '
-            'that the target already has it.',
+            f'confirm-{number}-{gap.source_key}', f'Verify {thing} for {name}',
+            f'{name} needs {thing}, which is not in the bundle. It was kept on the basis that the target '
+            'has it.',
             [f'After the import, open {name} on the target.',
-             'If it looks complete and works, tick this off.',
-             f'If it shows an error or a gap where {thing} should be, the target does not have it after '
-             'all. Export it from the source as well and move it too.']))
+             'If it displays and works correctly, mark this done.',
+             f'If an error or a gap appears where {thing} belongs, the target lacks it. Export it from the '
+             'source and import it.']))
 
     for node in all_dashboards:
         if not node.hollow:
@@ -292,16 +301,16 @@ def build_tasks(graph: Graph, selection, keep_ownership: bool = False, target_us
         waiting = [w for w in node.waiting_on if w]
         out.append(Task(
             'unf-' + node.key, f'Repair {name}',
-            'It never finished loading on the source, and you chose to bring it anyway. It arrives just '
-            'as empty.',
-            ([f'On the target, open Administration, then Integrations, and make sure {listing(waiting)} '
-              + ('is' if len(waiting) == 1 else 'are') + ' there and switched on.',
-              f'Open {name}. If its widgets are still empty, fix the same thing on the source, wait for '
-              'the dashboard to load there, then export and move it again.']
+            'This dashboard never finished loading on the source and is empty there. The import brings it as it '
+            'is, so it is empty on the target too.',
+            ([f'On the target, open Administration, then Integrations, and check that {listing(waiting)} '
+              + ('is' if len(waiting) == 1 else 'are') + ' present and enabled.',
+              f'Open {name}. If its widgets are empty, fix the cause on the source, wait for the '
+              'dashboard to load there, then export and import it again.']
              if waiting else
-             ['The export does not say what this dashboard was waiting for.',
-              'Open it on the target and look at which widgets are empty.',
-              'Expect to rebuild those widgets by hand.'])))
+             ['The export does not state what the dashboard was waiting for.',
+              'Open it on the target and identify the empty widgets.',
+              'Rebuild those widgets.'])))
 
     for node in all_dashboards:
         if not node.stock_or_derived:
@@ -309,46 +318,46 @@ def build_tasks(graph: Graph, selection, keep_ownership: bool = False, target_us
         name = object_label(graph, node)
         out.append(Task(
             'stock-' + node.key, f'Check {name} after import',
-            'Your copy replaced the one that comes with VCF Operations on the target.',
-            [f'Open {name} on the target. It now shows the version that came from the source.',
-             'If that is what you wanted, tick this off.',
-             'If it is not, this app cannot undo it. Ask an administrator of the target how to bring '
-             'the built-in version back.']))
+            'The imported copy replaced the built-in dashboard on the target.',
+            [f'Open {name} on the target. It shows the version from the source.',
+             'If that is intended, mark this done.',
+             'If not, this app cannot revert it. Ask the target administrator how to restore the built-in '
+             'version.']))
 
     if all_dashboards:
         reads = systems(graph, all_dashboards)
         from_what = listing(reads)
         names = [object_label(graph, n) for n in all_dashboards]
         out.append(Task(
-            'look', 'Open each dashboard and look for empty widgets',
-            (f'These dashboards show data that VCF Operations reads from {from_what}. If the target is '
-             'not connected to it, the widgets stay empty.' if reads else
-             'Dashboards show live data that VCF Operations reads from other systems. If the target is '
-             'not connected to the same systems, the widgets stay empty.'),
+            'look', 'Check dashboards for empty widgets',
+            (f'These dashboards show data from {from_what}. Widgets stay empty if the target is not '
+             'connected to it.' if reads else
+             'Dashboards show data from connected systems. Widgets stay empty if the target is not '
+             'connected to the same systems.'),
             [(f'Open {listing(names)}.' if len(names) <= 6 else f'Open each of the {len(names)} dashboards.'),
-             'Give them a few minutes. Super metrics need a little time after being switched on.']
-            + ([f'If the empty widgets are the ones that show a super metric, go back to "Switch on '
-                f'{plural(len(metrics), "super metric")}": it is probably still off in the policy those '
-                'objects use.'] if metrics else [])
-            + ([f'If other widgets stay empty, open Administration, then Integrations. '
-                f'Make sure {from_what} is listed there and shown as collecting data.',
-                'If it is not listed, the target is not connected to it yet. That has to be set up before '
-                'these dashboards can show anything.'] if reads else
-               ['If other widgets stay empty, open Administration, then Integrations, and check that the '
-                'systems the source reads from are connected on the target too.'])
-            + _single_objects(graph, all_dashboards)[:8]))
+             'Wait a few minutes. Super metrics need time to collect data after activation.']
+            + ([f'If the empty widgets show super metrics, repeat "Enable {plural(len(metrics), "super metric")}": '
+                'the super metrics may not be enabled in the policy of those objects.'] if metrics else [])
+            + ([f'If other widgets are empty, open Administration, then Integrations. '
+                f'Check that {from_what} is listed and collecting data.',
+                'If it is not listed, configure the integration on the target first.'] if reads else
+               ['If other widgets are empty, open Administration, then Integrations, and check that the '
+                'systems of the source are connected on the target.'])
+            + _single_objects(graph, all_dashboards)))
     return out
 
 
 def checklist_text(tasks: Sequence[Task], bundle_name: str) -> str:
     """The saved checklist: the same tasks, to print or pass on."""
-    lines = ['Checklist for the target', f'For {bundle_name}', '',
-             'Do these in order in the VCF Operations you are moving content into.', '']
+    lines = ['Checklist for the target', f'Bundle: {bundle_name}', '',
+             'Complete the tasks in order on the target VCF Operations.', '']
     for number, task in enumerate(tasks, 1):
         lines.append(f'{number}. [ ] {task.title}')
         lines.append(f'   {task.why}')
         for letter, step in zip(_letters(), task.steps):
             lines.append(f'   {letter}. {step}')
+            for item in getattr(step, 'items', ()):
+                lines.append(f'      - {item}')
         lines.append('')
     return '\n'.join(lines).rstrip() + '\n'
 
@@ -392,19 +401,19 @@ def report_blocks(graph: Graph, selection, tasks: Sequence[Task], bundle_name: s
     added = [n for n in nodes if n.key not in picked_keys]
     unfinished = [n for n in nodes if n.hollow]
     out = [Block('title', 'Bundle report'),
-           Block('muted', bundle_name + (f', made from {source_name}' if source_name else ''))]
+           Block('muted', bundle_name + (f', from {source_name}' if source_name else ''))]
 
-    out.append(Block('heading', f'What is inside ({len(nodes)})'))
+    out.append(Block('heading', f'Contents ({len(nodes)})'))
     by_kind = {}
     for node in nodes:
         by_kind.setdefault(node.kind, []).append(object_label(graph, node))
     kinds = [k for k in KIND_ORDER if k in by_kind] + sorted(k for k in by_kind if k not in KIND_ORDER)
     out.append(Block('list', items=[f'{kind_many(k)}: {", ".join(by_kind[k])}' for k in kinds]))
 
-    out.append(Block('heading', f'Chosen by you ({len(picked)})'))
+    out.append(Block('heading', f'Selected ({len(picked)})'))
     out.append(Block('list', items=[object_label(graph, n) for n in picked]))
 
-    out.append(Block('heading', f'Added because they are needed ({len(added)})'))
+    out.append(Block('heading', f'Added as dependencies ({len(added)})'))
     if added:
         items = []
         for node in added:
@@ -412,37 +421,38 @@ def report_blocks(graph: Graph, selection, tasks: Sequence[Task], bundle_name: s
             items.append(object_label(graph, node) + (f' (needed by {why})' if why else ''))
         out.append(Block('list', items=items))
     else:
-        out.append(Block('text', 'Nothing was added automatically.'))
+        out.append(Block('text', 'None.'))
 
     if _owned_dashboards(graph, selection):
         out.append(Block('heading', 'Dashboard owner'))
         out.append(Block('text', owner_sentence(keep_ownership, target_user)))
 
-    out.append(Block('heading', 'What was checked'))
-    checked = ('Everything the export says this bundle needs is inside the bundle.' if not confirmed else
-               'Everything the export says this bundle needs is inside the bundle, except what you '
-               'confirmed is already on the target (listed below).')
+    out.append(Block('heading', 'Checks'))
+    checked = ('Every dependency that the export lists is in the bundle.' if not confirmed else
+               'Every dependency that the export lists is in the bundle, except those confirmed as existing '
+               'on the target (listed under Kept by decision).')
     if unfinished:
         names = listing([object_label(graph, n) for n in unfinished])
-        checked += (f' The exception is {names}, which never finished loading on the source: the export '
-                    f'does not record what {"it needs" if len(unfinished) == 1 else "they need"}, so that '
-                    'could not be checked.')
-    out.append(Block('text', checked + ' The check used the export only. The target was not looked at.'))
+        checked += (f' Not checked: {names}. It never finished loading on the source, and the export does not '
+                    'record its dependencies.' if len(unfinished) == 1 else
+                    f' Not checked: {names}. They never finished loading on the source, and the export does '
+                    'not record their dependencies.')
+    out.append(Block('text', checked + ' The check used the export only. The target was not examined.'))
 
     outside = _insight.outside(graph, selection.keys)
     if outside:
-        out.append(Block('heading', f'Used, and not something a bundle can carry ({len(outside)})'))
+        out.append(Block('heading', f'Outside the bundle ({len(outside)})'))
         out.append(Block('list', items=outside))
-        out.append(Block('muted', 'What to do about each is on the checklist.'))
+        out.append(Block('muted', 'The checklist lists the action for each.'))
 
     if kept:
-        out.append(Block('heading', 'Kept in against the usual advice'))
+        out.append(Block('heading', 'Kept by decision'))
         out.append(Block('list', items=list(kept)))
 
-    out.append(Block('heading', f'To do on the target ({len(tasks)})'))
+    out.append(Block('heading', f'Tasks for the target ({len(tasks)})'))
     out.append(Block('steps', items=[task.title for task in tasks]))
     if checklist_name:
-        out.append(Block('muted', f'The steps for each are in {checklist_name}.'))
+        out.append(Block('muted', f'Steps: {checklist_name}.'))
     return out
 
 
@@ -466,9 +476,10 @@ def blocks_text(blocks: Sequence[Block]) -> str:
 
 
 def inside_line(graph: Graph, selection) -> str:
-    """``8 things: 2 dashboards, 1 view, ...``"""
-    return (plural(len(selection.keys), 'thing') + ': '
-            + kind_counts(selection.counts(graph), KIND_ORDER))
+    """``2 dashboards, 1 view, 3 super metrics``, with the total when there is more than one kind."""
+    counts = selection.counts(graph)
+    line = kind_counts(counts, KIND_ORDER)
+    return line if len([k for k in counts if counts[k]]) < 2 else f'{line} ({len(selection.keys)} in total)'
 
 
 __all__ = ['Task', 'Block', 'build_tasks', 'checklist_text', 'report_blocks', 'blocks_text',

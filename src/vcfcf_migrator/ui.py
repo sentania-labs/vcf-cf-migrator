@@ -36,18 +36,17 @@ from vcfcf_migrator import source as _source
 from vcfcf_migrator import tasks as _tasks
 from vcfcf_migrator.export_reader import NotAnExport, read_members
 from vcfcf_migrator.graph import object_label
-from vcfcf_migrator.wording import listing, plural
+from vcfcf_migrator.wording import cap, kind_counts, listing, plural, sp, spell, was
 
 STEPS = ('open', 'choose', 'owner', 'review', 'save', 'target')
-STEP_NAMES = {'open': 'Open an export', 'choose': 'Choose content', 'owner': 'Dashboard owner',
-              'review': 'Review', 'save': 'Save', 'target': 'Import on the target'}
+STEP_NAMES = {'open': 'Open export', 'choose': 'Select content', 'owner': 'Dashboard owner',
+              'review': 'Review', 'save': 'Save', 'target': 'Import on target'}
 # How many rows the list draws at once. A larger export is narrowed by typing.
 LIST_LIMIT = 300
 ISSUES_PAGE = 'https://github.com/sentania-labs/vcf-cf-migrator/issues/new'
 # What the source says it is doing -> which of the five stages is shown.
-DOWNLOAD_STAGES = ('Signing in', 'Asking VCF Operations to prepare the export',
-                   'Downloading the export', 'Reading what is inside',
-                   'Asking the source about anything the export leaves out')
+DOWNLOAD_STAGES = ('Logging in', 'Preparing export on the source', 'Downloading export',
+                   'Reading export', 'Looking up references that are not in the export')
 _STAGE_OF = {'Authenticating': 0, 'Requesting content export': 1, 'Waiting for Operations export': 1,
              'Downloading content export': 2, 'Loading downloaded content': 3}
 
@@ -128,33 +127,32 @@ def fetched_name(host: str, when: datetime, seconds: bool = False) -> str:
 def dropped_sentence(dropped) -> str:
     """What a person is told when the source would not export a content type."""
     names = listing([_source.TYPE_NAMES.get(item, item) for item in dropped])
-    return (f'<b>This VCF Operations could not export {e(names)}.</b> It is an older version, so the app '
-            'carried on without them.')
+    return (f'<b>The source could not export {e(names)}.</b> It is an older version. The export omits '
+            'them.')
 
 
 def answers_sentence(answers: dict) -> str:
     """One sentence on what the source said about things the export left out."""
     parts = []
-    for verdict, one, many in (('builtin', 'is built in', 'are built in'),
-                               ('object', 'is an object to point a widget at again',
-                                'are objects to point widgets at again'),
-                               ('profile', 'is a capacity profile the target needs',
-                                'are capacity profiles the target needs'),
-                               ('gone', 'no longer exists there', 'no longer exist there')):
+    for verdict, one, many in (('builtin', 'built in', 'built in'),
+                               ('object', 'inventory object to bind again', 'inventory objects to bind again'),
+                               ('profile', 'capacity profile required on the target',
+                                'capacity profiles required on the target'),
+                               ('gone', 'deleted on the source', 'deleted on the source')):
         count = answers.get(verdict, 0)
         if count:
-            parts.append(f'{count} {one if count == 1 else many}')
+            parts.append(f'{spell(count)} {one if count == 1 else many}')
     asked = answers.get('asked', 0)
-    text = f'The app asked the source about {plural(asked, "thing")} the export does not hold'
+    text = f'The source was queried about {sp(asked, "reference")} that {"is" if asked == 1 else "are"} not in the export'
     if not parts:
-        return text + ' and got no answer.'
+        return text + ' and gave no answer.'
     text += ': ' + listing(parts) + '.'
     unanswered = answers.get('unanswered', 0)
     if unanswered:
-        text += (f' {unanswered} got no answer and ' + ('is' if unanswered == 1 else 'are')
+        text += (f' {cap(sp(unanswered, "reference"))} got no answer and ' + ('is' if unanswered == 1 else 'are')
                  + ' still treated as missing.')
     if asked > _source.LOOKUP_LIMIT:
-        text += f' It asks about {_source.LOOKUP_LIMIT} at most.'
+        text += f' The limit is {_source.LOOKUP_LIMIT} queries.'
     return text
 
 
@@ -172,6 +170,7 @@ class Issue:
     share: object = None                            # a dashboard node
     task: object = None                             # a Task
     merge: str = ''                                 # what combining owners changes
+    picks: list = field(default_factory=list)       # every choice this one answer covers
 
 
 class PageState:
@@ -287,7 +286,7 @@ class PageState:
                                            keep_events=True,
                                            redactor=old.redactor if old is not _runlog.NULL else None)
         except (_runlog.BadLogSetting, OSError) as exc:
-            self.note = Note('bad', f'<b>The log file could not be opened.</b> {e(exc)}')
+            self.note = Note('bad', f'<b>Cannot open the log file.</b> {e(exc)}')
             return
         if old is not _runlog.NULL:
             old.reconfigure(replacement)
@@ -344,16 +343,16 @@ class PageState:
             chosen = self.dialog('report', str(target)) if self.dialog else {}
             path = (chosen or {}).get('path')
             if not path:
-                self.note = Note('bad', f'<b>The support report could not be saved in {e(folder.name)}.</b> '
-                                        'That folder does not allow new files. Nothing was written.')
+                self.note = Note('bad', f'<b>Cannot save the support report in {e(folder.name)}.</b> '
+                                        'The folder does not allow new files.')
                 return
             try:
                 target = Path(path)
                 target.write_text(document, encoding='utf-8')
             except OSError as second:
                 _runlog.error("output.unwritable", path=str(target), reason=str(second))
-                self.note = Note('bad', '<b>The support report could not be saved there either.</b> '
-                                        'Choose a folder you can save files in.')
+                self.note = Note('bad', '<b>Cannot save the support report in the selected folder.</b> '
+                                        'Select a writable folder.')
                 return
         self.report_saved = str(target)
 
@@ -387,9 +386,9 @@ class PageState:
                         job.discard()
                 except Exception as exc:  # noqa: BLE001 - the window must not sit on a working screen
                     _runlog.error("page.job_failed", job=kind, failure=type(exc).__name__)
-                    self.note = Note('bad', '<b>That did not finish.</b> The app hit a problem it did not '
-                                            f'expect ({e(type(exc).__name__)}). Nothing was changed. If it '
-                                            'keeps happening, save a support report from Help and settings.')
+                    self.note = Note('bad', '<b>Operation failed.</b> Unexpected error '
+                                            f'({e(type(exc).__name__)}). Nothing was changed. If the error '
+                                            'recurs, save a support report in Help and settings.')
                 finally:
                     if self.job is job:
                         self.job = None
@@ -412,9 +411,9 @@ class PageState:
         self.version += 1
         if job.kind == 'download':
             self.screen = 'connect'
-            self.note = Note('info', '<b>Cancelled.</b> Nothing was downloaded. If the source had already '
-                                     'started preparing an export, give it a minute to finish before '
-                                     'trying again.')
+            self.note = Note('info', '<b>Cancelled.</b> Nothing was downloaded. An export that the source '
+                                     'already started can still be running. Wait for it to finish before '
+                                     'retrying.')
         else:
             self.note = Note('info', '<b>Cancelled.</b> Nothing was changed.')
 
@@ -545,32 +544,31 @@ class PageState:
         self.save_name = self.default_save_name()
         self.save_confirmed = ''
         self.screen, self.max_step = 'choose', 1
-        count = len(new.graph.nodes)
         if new.snapshot is not None:
             # The sign-in is over. The next one, wherever it goes, verifies
             # the server's certificate again unless it is asked not to.
             self.conn['cert'], self.conn['tested'] = None, None
-        text = f'<b>Opened {e(new.name)}.</b> It holds {plural(count, "thing")} you can move.'
+        text = f'<b>Opened {e(new.name)}.</b> Content: {kind_counts(new.graph.counts(), _graph.KIND_ORDER)}.'
         if mapping:
-            text += (f' Your {plural(len(mapping), "choice was", "choices were")} ticked again.')
+            text += f' Restored {plural(len(mapping), "selection")}.'
         if missing:
-            text += (f' {plural(missing, "choice was", "choices were")} not found in this export and '
-                     f'{"was" if missing == 1 else "were"} left out.')
+            text += (f' {cap(sp(missing, "selection"))} {was(missing)} not found in the export and '
+                     f'{was(missing)} left out.')
         if keep and had_answers and mapping:
-            text += ' What you decided at Review is asked again, because this is a different export.'
+            text += ' Review decisions are reset for the new export.'
         unfinished = len(new.graph.hollow_dashboards())
         if unfinished:
-            text += (f' {plural(unfinished, "dashboard")} never finished loading on the source; '
-                     f'{"it is" if unfinished == 1 else "they are"} marked and left out unless you tick '
-                     f'{"it" if unfinished == 1 else "them"}. <button class="linkbtn" data-act="/filter" '
-                     f'data-f="unf">Show {"it" if unfinished == 1 else f"those {unfinished}"}</button>')
+            text += (f' {cap(sp(unfinished, "dashboard"))} never finished loading on the source. '
+                     f'{"It is" if unfinished == 1 else "They are"} marked and excluded unless selected. '
+                     f'<button class="linkbtn" data-act="/filter" data-f="unf">Show '
+                     f'{"it" if unfinished == 1 else "them"}</button>')
         if new.dropped:
-            text += ' ' + dropped_sentence(new.dropped) + ' Review says what that means for your choices.'
+            text += ' ' + dropped_sentence(new.dropped) + ' Review lists the affected content.'
         if new.answers:
             text += ' ' + answers_sentence(new.answers)
         if new.snapshot is not None:
-            text += (' The downloaded export is kept only while the app is open, so save your bundle '
-                     'before you close it.')
+            text += (' The downloaded export is kept only while the app is open. Save the bundle before '
+                     'closing.')
         self.note = Note('ok', text)
 
     def _drop_question(self) -> None:
@@ -596,11 +594,11 @@ class PageState:
             export_password, again = form.get('export_password') or '', form.get('export_password2')
             self.conn['error'] = None
             if not (address and username and password and export_password):
-                self.conn['error'] = ('other', 'Fill in the address, user name and password, and type the '
-                                               'export password twice.')
+                self.conn['error'] = ('other', 'Type the address, user name, password and export '
+                                               'password (twice).')
                 return
             if again is not None and again != export_password:
-                self.conn['error'] = ('other', 'The two export passwords do not match. Type them again.')
+                self.conn['error'] = ('other', 'The export passwords do not match.')
                 return
             cert = self.certificate_choice(address)
             try:
@@ -612,8 +610,7 @@ class PageState:
                 return
             except Exception:
                 # Never expose connection exceptions, which may contain request data.
-                self.conn['error'] = ('other', 'The connection could not be set up. Check the address '
-                                               'and try again.')
+                self.conn['error'] = ('other', 'Cannot connect. Check the address.')
                 return
             if self.job is not None:
                 return
@@ -682,8 +679,8 @@ class PageState:
             self._open_failed(exc, host)
         else:
             # Never expose connection exceptions, which may contain request data.
-            self.conn['error'] = ('other', 'The connection or the download failed. Check the export job '
-                                           'on the source before trying again.')
+            self.conn['error'] = ('other', 'Connection or download failed. Check the export job '
+                                           'on the source before retrying.')
 
     @staticmethod
     def _server(address: str) -> str:
@@ -791,7 +788,7 @@ class PageState:
             return
         node = self.graph.nodes.get(key)
         if node is None:
-            self.note = Note('bad', 'That is not in this export any more.')
+            self.note = Note('bad', 'Not in this export.')
             return
         name = e(self.label(key))
         self.focus_key = key
@@ -807,34 +804,32 @@ class PageState:
             unfinished = [self.graph.nodes[k] for k in mine if self.graph.nodes[k].hollow]
             text = f'<b>Added {name}.</b> '
             if node.hollow:
-                text += ('<b>It never finished loading on the source</b>, so what it needs is unknown '
-                         'and it arrives empty.')
+                text += ('<b>Never finished loading on the source.</b> Dependencies are unknown, and it is '
+                         'empty on the target.')
             elif added:
-                text += (f'{plural(len(added), "thing")} it needs '
-                         f'{"was" if len(added) == 1 else "were"} added too.')
+                text += f'{cap(sp(len(added), "dependency", "dependencies"))} added.'
             elif key in before:
-                text += 'It was already in the bundle because something else you chose needs it.'
+                text += 'Already in the bundle as a dependency of another selection.'
             else:
-                text += ('Everything it needs was already in.' if self.graph.edges.get(key)
-                         else 'It needs nothing else.')
+                text += ('All dependencies were already in the bundle.' if self.graph.edges.get(key)
+                         else 'No dependencies.')
             others = [n for n in unfinished if n.key != key]
             if others:
-                text += (f' <b>{e(self.label(others[0].key))}, which it uses, never finished loading on '
-                         'the source</b>, so it arrives empty.')
+                text += (f' <b>{e(self.label(others[0].key))}, a dependency, never finished loading on '
+                         'the source</b> and is empty on the target.')
             if stock:
-                text += (' <b>' + ('It' if stock[0].key == key else e(self.label(stock[0].key))
-                                   + ', which it uses,')
-                         + ' would overwrite the target’s own copy.</b>')
+                text += (' <b>' + ('It overwrites' if stock[0].key == key
+                                   else e(self.label(stock[0].key)) + ', a dependency, overwrites')
+                         + ' the copy on the target.</b>')
             missing = [gap for k in mine for gap in _insight.hard_gaps(self.graph, k)]
             if missing:
-                text += (f' <b>It needs {e(_insight.missing_phrase(missing[0]))}'
-                         + (f' and {plural(len(missing) - 1, "other thing")}' if len(missing) > 1 else '')
-                         + ', which '
-                         + ('is' if len(missing) == 1 else 'are') + ' not in this export.</b>')
+                text += (f' <b>Missing dependency: {e(_insight.missing_label(missing[0]))}'
+                         + (f" and {len(missing) - 1} more" if len(missing) > 1 else "")
+                         + '.</b>')
             if stock or unfinished or missing:
-                text += ' You will be asked at the Review step whether to keep it.'
+                text += ' Review asks for a decision.'
             if any(twin in self.selection.keys for twin in self.insight.twins.get(key, ())):
-                text += ' You now have both copies of this dashboard. The next step asks which to keep.'
+                text += ' Both copies are selected. The next step asks which to keep.'
             self.note = Note('warn' if stock or unfinished or missing else 'ok', text)
             self.changed()
             return
@@ -847,10 +842,10 @@ class PageState:
         gone = [k for k in before if k not in after and k != key]
         text = f'<b>Left out {name}.</b> '
         if key in after:
-            text += f'It stays in the bundle because {e(self._names(self.needed_by(key)))} needs it.'
+            text += f'Still in the bundle: {e(self._names(self.needed_by(key)))} depends on it.'
         elif gone:
-            text += (f'{plural(len(gone), "thing")} only it needed '
-                     f'{"was" if len(gone) == 1 else "were"} left out too.')
+            text += (f'{cap(sp(len(gone), "dependency", "dependencies"))} only it needed '
+                     f'{was(len(gone))} also left out.')
         self.note = Note('info', text)
         self.changed()
 
@@ -881,6 +876,23 @@ class PageState:
         nodes = self.visible_nodes() if nodes is None else nodes
         return [n for n in nodes if n.key not in included and not self.insight.needs_decision(n.key)]
 
+    def add_cost(self, nodes) -> int:
+        """How many dependencies adding *nodes* brings along, beyond the nodes themselves."""
+        if not nodes or self.graph is None:
+            return 0
+        before = self.selection_keys()
+        after = _selection.close(self.graph, self.picked + [n.key for n in nodes]).keys
+        return len([k for k in after if k not in before]) - len(nodes)
+
+    def leave_cost(self, keys) -> int:
+        """How many dependencies leave the bundle with *keys*, beyond the choices themselves."""
+        keys = [k for k in keys if k in self.picked]
+        if not keys or self.graph is None:
+            return 0
+        before = self.selection_keys()
+        after = set(_selection.close(self.graph, [k for k in self.picked if k not in keys]).keys)
+        return len([k for k in before if k not in after]) - len(keys)
+
     @serialized
     def add_shown(self) -> None:
         if self.graph is None:
@@ -889,26 +901,26 @@ class PageState:
         add = self.addable(shown)
         if not add:
             return
+        before = len(self.selection_keys())
         self._snapshot()
         self._set_picked(self.picked + [n.key for n in add])
         included = self.selection_keys()
+        along = len(included) - before - len(add)
         rest = [n for n in shown if n.key not in included]
         blocked = sum(1 for n in rest if n.key in self.insight.blocked)
         copies = sum(1 for n in rest if n.key not in self.insight.blocked and n.key in self.insight.twins)
         warned = len(rest) - blocked - copies
-        text = f'<b>Added {plural(len(add), "thing")}.</b>'
+        text = f'<b>Added {sp(len(add), "selection")}</b>'
+        text += (f' and {plural(along, "dependency", "dependencies")}.' if along > 0 else '.')
         parts = []
         if warned:
-            parts.append(f'{plural(warned, "thing")} that '
-                         f'{"carries" if warned == 1 else "carry"} a warning')
+            parts.append(f'{warned} with a warning')
         if copies:
-            parts.append(f'{plural(copies, "copy", "copies")} of a dashboard that has more than one')
+            parts.append(f'{plural(copies, "dashboard copy", "dashboard copies")}')
         if blocked:
-            parts.append(f'{plural(blocked, "thing")} that '
-                         f'{"needs" if blocked == 1 else "need"} something this export does not have')
+            parts.append(f'{blocked} with a missing dependency')
         if parts:
-            text += (' Not added, because each needs a decision from you: ' + listing(parts)
-                     + '. Tick those yourself if you want them.')
+            text += ' Skipped, because each needs a decision: ' + listing(parts) + '. Select them individually.'
         self.note = Note('ok', text)
         self.changed()
 
@@ -918,7 +930,7 @@ class PageState:
         self.decided = {}
         self.undo = None
         self.filter_kind = 'all'
-        self.note = Note('info', '<b>Your bundle is empty again.</b>')
+        self.note = Note('info', '<b>Bundle emptied.</b>')
         self.changed()
 
     @serialized
@@ -930,33 +942,41 @@ class PageState:
         self.owner_mode, self.decided = saved['owner_mode'], saved['decided']
         # Back to the thing that was being looked at when it was left out.
         self.issue = saved.get('issue', self.issue)
-        self.note = Note('info', '<b>Undone.</b> Your bundle is as it was.')
+        self.note = Note('info', '<b>Undone.</b> The selection is restored.')
         self.changed()
 
     @serialized
     def leave_out(self, key: str) -> None:
-        """Take one of the person's choices out, from the review step."""
-        if key not in self.picked:
+        """Take one selection out of the bundle, from the review step."""
+        self.leave_out_many([key])
+
+    @serialized
+    def leave_out_many(self, keys) -> None:
+        """Take several selections out of the bundle with one answer."""
+        keys = [k for k in keys if k in self.picked]
+        if not keys:
             return
         self._snapshot()
-        name = e(self.label(key))
+        name = (e(self.label(keys[0])) if len(keys) == 1 else
+                kind_counts({k: [self.graph.nodes[p].kind for p in keys].count(k)
+                             for k in dict.fromkeys(self.graph.nodes[p].kind for p in keys)}, _graph.KIND_ORDER))
         before = self.selection_keys()
-        self._set_picked(k for k in self.picked if k != key)
-        self.decided.pop('i-' + key, None)
+        self._set_picked(k for k in self.picked if k not in keys)
+        for key in keys:
+            self.decided.pop('i-' + key, None)
         after = self.selection_keys()
-        gone = [k for k in before if k not in after and k != key]
+        gone = [k for k in before if k not in after and k not in keys]
         text = f'<b>Left out {name}.</b> '
-        if key in after:
-            text += f'It is still in the bundle because {e(self._names(self.needed_by(key)))} needs it.'
+        if len(keys) == 1 and keys[0] in after:
+            text += f'Still in the bundle: {e(self._names(self.needed_by(keys[0])))} depends on it.'
         elif gone:
-            text += (f'{plural(len(gone), "thing")} only it needed went with it: '
-                     f'{e(self._names(gone, 6))}.')
+            text += f'Removed with {"it" if len(keys) == 1 else "them"}: {e(self._names(gone, 6))}.'
         self.note = Note('ok', text)
         self.changed()
         if not self.picked:
             self.screen = 'choose'
             self.undo = None
-            self.note = Note('info', '<b>Your bundle is empty.</b> Tick something to carry on.')
+            self.note = Note('info', '<b>Bundle is empty.</b> Select content to continue.')
 
     # -- owner -------------------------------------------------------------
 
@@ -1006,8 +1026,8 @@ class PageState:
                 if any(m.key == key for m in group) and n.key != key]
 
     def can_keep_copy(self, key: str) -> bool:
-        """Whether the other copies can be left out by unticking them alone.
-        They cannot when something else that was chosen brings them along."""
+        """Whether the other copies can be left out by deselecting them alone.
+        They cannot when another selection brings them along."""
         others = set(self._others_of(key))
         if not others:
             return False
@@ -1020,14 +1040,14 @@ class PageState:
     @serialized
     def set_owner(self, mode: str, both: bool = False) -> None:
         if mode not in ('admin', 'source'):
-            self.note = Note('bad', 'Choose one of the two owners.')
+            self.note = Note('bad', 'Select an owner option.')
             return
         if mode == self.owner_mode and not both:
             return
         self.owner_mode, self.target_user = mode, 'admin'
         self.undo = None
-        self.note = (Note('info', '<b>Both copies are kept</b>, so "The same user as on the source" is '
-                                  'selected below. Choosing a different owner means picking one copy.')
+        self.note = (Note('info', '<b>Both copies are kept.</b> The owner option is set to "Same owner as on the '
+                                  'source". Any other owner option requires keeping one copy.')
                      if both else None)
         self.changed()
 
@@ -1043,8 +1063,8 @@ class PageState:
             self.decided.pop('i-' + other, None)
         names = listing([self.graph.owner_names.get(self.graph.nodes[k].owner, 'Unknown owner')
                          for k in others])
-        self.note = Note('ok', f'<b>The copy of {e(self.graph.nodes[key].name)} owned by {e(names)} was '
-                               'left out of the bundle.</b> The other copy stays in.')
+        self.note = Note('ok', f'<b>Left out the copy of {e(self.graph.nodes[key].name)} owned by {e(names)}.</b> '
+                               'The other copy stays in the bundle.')
         self.changed()
 
     # -- review ------------------------------------------------------------
@@ -1099,16 +1119,18 @@ class PageState:
             def via(node, _pick=pick):
                 return '' if node.key == _pick else f'brings {self.label(node.key)}, which '
             if hard:
-                head = 'needs something this export does not have'
+                shown = list(dict.fromkeys(_insight.missing_label(gap) for _n, gap in hard))
+                head = 'missing ' + shown[0] + (f' and {len(shown) - 1} more' if len(shown) > 1 else '')
             elif stock:
-                head = via(stock[0]) + 'would overwrite the target’s copy'
+                head = via(stock[0]) + 'overwrites the copy on the target'
             elif unfinished:
                 head = via(unfinished[0]) + 'never finished loading on the source'
             elif catches:
                 head = catches[0][1].badge[:1].lower() + catches[0][1].badge[1:]
             else:
                 continue
-            issue = Issue('i-' + pick, 'must', f'{name}: {head}', pick, hard, stock, unfinished, catches)
+            issue = Issue('i-' + pick, 'must', f'{name}: {head}', pick, hard, stock, unfinished, catches,
+                          picks=[pick])
             if hard or stock or unfinished:
                 if self.decided.get(issue.id):
                     issue.group = 'kept'
@@ -1116,12 +1138,13 @@ class PageState:
             else:
                 issue.group = 'know'
                 know.append(issue)
+        must = self._grouped(must)
         if self.owner_mode != 'source':
             for node in self.dashboards():
                 groups = _tasks.directory_groups(graph, node)
                 if groups:
                     know.append(Issue('share-' + node.key, 'know',
-                                      f'{self.label(node.key)}: sharing with {listing(groups)} is not carried',
+                                      f'{self.label(node.key)}: sharing with {listing(groups)} not carried',
                                       share=node))
             notices: Dict[tuple, int] = {}
             for kind, ident, owner, _key in self._merge()[1]:
@@ -1130,40 +1153,78 @@ class PageState:
                 node = graph.nodes.get(f'dashboard:{ident}@{owner}')
                 name = self.label(node.key) if node else 'A dashboard'
                 if kind == 'unresolved':
-                    head = ('one widget may stay empty under a shared owner' if count == 1 else
-                            f'{count} widgets may stay empty under a shared owner')
+                    head = ('one widget can be empty under a shared owner' if count == 1 else
+                            f'{count} widgets can be empty under a shared owner')
                 else:
-                    head = ('one of its texts is renamed inside the bundle' if count == 1 else
-                            f'{count} of its texts are renamed inside the bundle')
+                    head = ('one text file is renamed inside the bundle' if count == 1 else
+                            f'{count} text files are renamed inside the bundle')
                 know.append(Issue(f'merge-{number}', 'know', f'{name}: {head}', merge=kind))
         if self.source_dropped:
             names = listing([_source.TYPE_NAMES.get(item, item) for item in self.source_dropped])
-            know.append(Issue('dropped', 'know', f'The source could not export {names}'))
+            know.append(Issue('dropped', 'know', f'Not exported by the source: {names}'))
         tasks = self.tasks()
         for task in tasks:
             if task.know:
                 know.append(Issue('k-' + task.id, 'know', task.know, task=task))
         rows = ([i for i in must if i.group == 'must'] + [i for i in must if i.group == 'kept'] + know
-                + [Issue('todo', 'more', f'{plural(len(tasks), "thing")} to do on the target after import'),
-                   Issue('contents', 'more', f'What is in the bundle ({len(self.selection.keys)})')])
+                + [Issue('todo', 'more', f'Checklist ({len(tasks)})'),
+                   Issue('contents', 'more', f'Bundle contents ({len(self.selection.keys)})')])
         self._memo['issues'] = (self.selection, key, rows)
         return rows
 
     def open_issues(self) -> List[Issue]:
         return [i for i in self.issues() if i.group == 'must']
 
+    def _grouped(self, must: List[Issue]) -> List[Issue]:
+        """One issue per missing object: choices that need the same missing
+        content, and nothing else that differs, share one answer."""
+        merged: Dict[tuple, Issue] = {}
+        out: List[Issue] = []
+        for issue in must:
+            if not issue.hard:
+                out.append(issue)
+                continue
+            signature = (issue.group,
+                         frozenset((g.kind, g.ident, g.name) for _n, g in issue.hard),
+                         frozenset(n.key for n in issue.stock), frozenset(n.key for n in issue.unfinished))
+            first = merged.get(signature)
+            if first is None:
+                merged[signature] = issue
+                out.append(issue)
+                continue
+            first.picks.append(issue.pick)
+            first.hard.extend(item for item in issue.hard if item not in first.hard)
+        for issue in out:
+            if len(issue.picks) > 1:
+                gap = issue.hard[0][1]
+                kinds = kind_counts({k: [self.graph.nodes[p].kind for p in issue.picks].count(k)
+                                     for k in dict.fromkeys(self.graph.nodes[p].kind for p in issue.picks)},
+                                    _graph.KIND_ORDER)
+                issue.title = f'{cap(_insight.missing_label(gap))}: required by {kinds}'
+        return out
+
     @serialized
     def keep_in(self, issue_id: str) -> None:
         issue = next((i for i in self.issues() if i.id == issue_id), None)
         if issue is None or issue.group != 'must':
             return
-        self.decided[issue_id] = True
+        if any(not _insight.is_identified(gap) for _n, gap in issue.hard):
+            return
+        for pick in issue.picks or [issue.pick]:
+            self.decided['i-' + pick] = True
         self.note, self.undo = None, None
         remaining = self.open_issues()
         self.issue = remaining[0].id if remaining else issue_id
         if self.save_state == 'saved':
             self.stale = True
         self.save_state = 'ready'
+
+    @serialized
+    def leave_issue(self, issue_id: str) -> None:
+        """Leave out every choice that one answer covers."""
+        issue = next((i for i in self.issues() if i.id == issue_id), None)
+        if issue is not None:
+            self.leave_out_many(issue.picks or [issue.pick])
 
     # -- saving ------------------------------------------------------------
 
@@ -1178,17 +1239,19 @@ class PageState:
         for issue in self.issues():
             if issue.group != 'kept':
                 continue
-            name = self.label(issue.pick)
-            for node, gap in issue.hard:
-                out.append(f'{name}: {self.label(node.key)} needs {_insight.missing_phrase(gap)}, which is '
-                           'not in the bundle. You confirmed that it already exists on the target.')
-            if issue.stock:
-                out.append(f'{name}: overwrites {self.label(issue.stock[0].key)}, which comes with '
-                           'VCF Operations, on the target.')
-            if issue.unfinished:
-                out.append(f'{name}: {self.label(issue.unfinished[0].key)} never finished loading on '
-                           'the source and arrives empty.')
-        return out
+            for pick in issue.picks or [issue.pick]:
+                name = self.label(pick)
+                for key in _insight.reach(self.graph, pick):
+                    for gap in _insight.hard_gaps(self.graph, key):
+                        out.append(f'{name}: {self.label(key)} needs {_insight.missing_phrase(gap)}, which '
+                                   'is not in the bundle. Confirmed as existing on the target.')
+                if issue.stock:
+                    out.append(f'{name}: overwrites {self.label(issue.stock[0].key)}, which ships with '
+                               'VCF Operations, on the target.')
+                if issue.unfinished:
+                    out.append(f'{name}: {self.label(issue.unfinished[0].key)} never finished loading on '
+                               'the source and is empty.')
+        return list(dict.fromkeys(out))
 
     def report_blocks(self) -> List[_tasks.Block]:
         included = self.selection_keys()
@@ -1207,7 +1270,7 @@ class PageState:
     def choose_save_place(self) -> None:
         """The computer's own Save window, for a different name or folder."""
         if not self.dialog:
-            self.note = Note('bad', 'This window cannot open the Save window.')
+            self.note = Note('bad', 'The save dialog is not available.')
             return
         chosen = self.dialog('bundle', self.default_out()) or {}
         if chosen.get('error'):
@@ -1584,6 +1647,11 @@ def _act_leave(state: "PageState", form: dict) -> str:
     return ''
 
 
+def _act_leave_issue(state: "PageState", form: dict) -> str:
+    state.leave_issue(form.get('id', ''))
+    return ''
+
+
 def _act_keep_in(state: "PageState", form: dict) -> str:
     state.keep_in(form.get('id', ''))
     return ''
@@ -1619,7 +1687,7 @@ def _act_close_doc(state: "PageState", _form: dict) -> str:
 def _act_show_in_folder(state: "PageState", form: dict) -> str:
     path = state.report_saved if form.get('which') == 'report' else state.built_path
     if path and state.show_in_folder and not state.show_in_folder(path):
-        state.note = Note('bad', f'The folder could not be opened. The file is at {e(path)}.')
+        state.note = Note('bad', f'Cannot open the folder. File location: {e(path)}')
     return ''
 
 
@@ -1687,14 +1755,14 @@ def _act_support_report(state: "PageState", _form: dict) -> str:
 def _act_report_problem(state: "PageState", _form: dict) -> str:
     # Never a URL from the page: the address is fixed here.
     if not (state.open_url and state.open_url(ISSUES_PAGE)):
-        state.note = Note('info', f'Your browser could not be opened. The page is {e(ISSUES_PAGE)}')
+        state.note = Note('info', f'Cannot open the browser. Page: {e(ISSUES_PAGE)}')
     return ''
 
 
 def _act_get_update(state: "PageState", _form: dict) -> str:
     from vcfcf_migrator import releases
     if not (state.open_url and state.open_url(releases.RELEASE_PAGE)):
-        state.note = Note('info', f'Your browser could not be opened. The page is {e(releases.RELEASE_PAGE)}')
+        state.note = Note('info', f'Cannot open the browser. Page: {e(releases.RELEASE_PAGE)}')
     return ''
 
 
@@ -1793,6 +1861,7 @@ ACTIONS = {
     '/keep-copy': _act_keep_copy,
     '/issue': _act_issue,
     '/leave': _act_leave,
+    '/leave-issue': _act_leave_issue,
     '/keep-in': _act_keep_in,
     '/fuller': _act_fuller,
     '/pick-save': _act_pick_save,

@@ -118,7 +118,7 @@ def endpoint(value):
         parsed = urllib.parse.urlsplit(value.strip())
         port = parsed.port
     except ValueError:
-        raise SourceError('Enter a valid HTTPS Operations address.') from None
+        raise SourceError('Type a valid HTTPS address of VCF Operations.') from None
     if (parsed.scheme != 'https' or not parsed.hostname or parsed.username is not None
             or parsed.password is not None or parsed.query or parsed.fragment
             or parsed.path.rstrip('/') not in ('', '/suite-api', '/suite-api/api')):
@@ -135,7 +135,7 @@ def validate_size(path):
         members = archive.infolist()
         remaining -= sum(member.file_size for member in members)
         if remaining < 0:
-            raise SourceError('The export exceeds the expanded-size limit. Use a smaller source export.')
+            raise SourceError('The export exceeds the expanded-size limit. Export less content.')
         for member in members:
             if member.is_dir():
                 continue
@@ -160,7 +160,7 @@ def tls_context(ca_file='', ignore_ssl=False):
     try:
         return ssl.create_default_context(cafile=ca_file or None)
     except (OSError, ssl.SSLError):
-        raise SourceError('The trusted CA bundle could not be read. Choose a valid PEM CA bundle.') from None
+        raise SourceError('The certificate authority file cannot be read. Select a valid PEM file.') from None
 
 
 class Client:
@@ -221,19 +221,19 @@ class Client:
                 self.auth_scheme = 'vRealizeOpsToken'
                 return self._request(path)
             messages = {
-                401: 'Authentication failed or the session expired. Check credentials and login source.',
-                403: 'Operations refused the request. Check export permissions and whether another content job is running.',
-                404: 'This Operations endpoint does not offer the required content export API.',
-                429: 'Operations is busy. Wait before connecting again.',
+                401: 'Authentication failed (HTTP 401) or the session expired. Check the credentials and the authentication source.',
+                403: 'VCF Operations refused the request (HTTP 403). Check the export permissions and whether another content job is running.',
+                404: 'This VCF Operations does not offer the content export API (HTTP 404).',
+                429: 'VCF Operations is busy (HTTP 429). Wait before connecting again.',
             }
             if code == 401 and path == '/auth/token/acquire':
                 raise SignInRefused(messages[401]) from None
-            raise SourceError(messages.get(code, 'Operations could not complete the request. No automatic export retry was made.')) from None
+            raise SourceError(messages.get(code, 'VCF Operations could not complete the request. The export was not retried.')) from None
         except (urllib.error.URLError, ssl.SSLError, OSError, socket.timeout) as exc:
             reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
             if isinstance(reason, ssl.SSLCertVerificationError):
-                raise CertificateProblem('Certificate verification failed. Choose a trusted CA bundle or check the server certificate.') from None
-            raise SourceError('Connection failed. Check the address, trusted CA, network, and source availability. If export had started, check its status before retrying.') from None
+                raise CertificateProblem('Certificate verification failed. Select a trusted certificate authority file or check the server certificate.') from None
+            raise SourceError('Connection failed. Check the address, the certificate authority file, the network and the availability of the source. If an export had started, check its status before retrying.') from None
 
     def _json(self, path, data=None, extra_headers=None, refusable=False):
         try:
@@ -248,25 +248,25 @@ class Client:
         except SourceError:
             raise
         except (ValueError, OSError, UnicodeError):
-            raise SourceError('Operations returned an unreadable response. The current inventory is unchanged.') from None
+            raise SourceError('VCF Operations returned an unreadable response. Nothing was changed.') from None
 
     def _status(self):
         status = self._json('/content/operations/export')
         if status.get('state') not in ('NOT_INITIALIZED', 'INITIALIZED', 'RUNNING', 'FAILED', 'FINISHED'):
-            raise SourceError('Operations returned an unknown export state. Use a manually downloaded ZIP.')
+            raise SourceError('VCF Operations returned an unknown export state. Use a manually downloaded ZIP.')
         return status
 
     @staticmethod
     def _identity(status):
         ident, started = status.get('id'), status.get('startTime')
         if not isinstance(ident, str) or not ident or not isinstance(started, int) or isinstance(started, bool):
-            raise SourceError('Operations did not identify the export reliably. Use a manually downloaded ZIP.')
+            raise SourceError('VCF Operations did not identify the export reliably. Use a manually downloaded ZIP.')
         return ident, started
 
     def login_sources(self):
         value = self._json('/auth/sources').get('sources')
         if not isinstance(value, list):
-            raise SourceError('Operations returned an unreadable list of login sources.')
+            raise SourceError('VCF Operations returned an unreadable list of authentication sources.')
         return [item['name'] for item in value if isinstance(item, dict)
                 and isinstance(item.get('name'), str) and item['name']]
 
@@ -282,7 +282,7 @@ class Client:
             credentials.clear()
         token = result.get('token')
         if not isinstance(token, str) or not token:
-            raise SourceError('Operations did not return a usable session token.')
+            raise SourceError('VCF Operations did not return a usable session token.')
         self.token = token
         result.clear()
 
@@ -297,7 +297,7 @@ class Client:
 
     def test_connection(self, username, password, auth_source=''):
         if not username or not password:
-            raise SourceError('Enter your username and login password.')
+            raise SourceError('Type the user name and password.')
         try:
             self.authenticate(username, password, auth_source)
             self._json('/versions/current')
@@ -324,7 +324,7 @@ class Client:
         """
         wanted = list(CONTENT_TYPES)
         dropped = []
-        refused = 'Operations did not accept the requested content scope. Use a manual export.'
+        refused = 'VCF Operations did not accept the requested content scope. Use a manual export.'
         while True:
             try:
                 accepted = self._json('/content/operations/export',
@@ -363,7 +363,7 @@ class Client:
                 return self._request('/content/operations/export/zip', refusable=True)
             except _Refused as exc:
                 if not exc.not_ready:
-                    raise SourceError('Operations could not complete the request. No automatic export retry was made.') from None
+                    raise SourceError('VCF Operations could not complete the request. The export was not retried.') from None
                 if time.monotonic() >= deadline:
                     raise SourceError('Operations reported the export finished but did not hand over the file in time. '
                                       'Wait a minute, then try again.') from None
@@ -484,7 +484,7 @@ class Client:
             finally:
                 self.try_legacy = False
             if previous['state'] in ('INITIALIZED', 'RUNNING'):
-                raise SourceError('Another export is running. Let it finish before connecting.')
+                raise SourceError('Another export is running. Wait for it to finish before connecting.')
             previous_id = self._identity(previous) if previous['state'] != 'NOT_INITIALIZED' else None
             self.progress('Requesting content export')
             extra = {'EncryptionPassword': export_password} if export_password else {}
@@ -507,14 +507,14 @@ class Client:
                         continue
                     identity = candidate
                 if candidate != identity:
-                    raise SourceError('Another export replaced this operation. Nothing was loaded; try again with exclusive use of this account.')
+                    raise SourceError('Another export replaced this one. Nothing was loaded. Try again when no other export uses this account.')
                 if current['state'] == 'FAILED' or current.get('errorCode', 'NONE') != 'NONE' or current.get('errorMessages'):
-                    raise SourceError('Operations could not export the content. Check the source content job and export password.')
+                    raise SourceError('VCF Operations could not export the content. Check the content job on the source and the export password.')
                 if current['state'] == 'FINISHED':
                     break
                 self._pause()
             else:
-                raise SourceError('Export timed out. The source job may still be running; check it before retrying.')
+                raise SourceError('Export timed out. The job may still be running on the source. Check it before retrying.')
             self.progress('Downloading content export')
             snapshot = Snapshot()
             try:
@@ -528,7 +528,7 @@ class Client:
                             break
                         count += len(chunk)
                         if count > MAX_DOWNLOAD:
-                            raise SourceError('The export exceeds the 256 MiB download limit. Download it manually instead.')
+                            raise SourceError('The export exceeds the 256 MiB download limit. Download it manually.')
                         target.write(chunk)
                 after = self._status()
                 if self._identity(after) != identity or after['state'] != 'FINISHED':
@@ -538,7 +538,7 @@ class Client:
             except SourceError:
                 raise
             except (OSError, ValueError, zipfile.BadZipFile):
-                raise SourceError('The export download was incomplete or invalid. The current inventory is unchanged.') from None
+                raise SourceError('The export download was incomplete or invalid. Nothing was changed.') from None
             if inspect is not None:
                 # The caller reads the export here, while the session is still
                 # held, so it can ask about what the export does not explain.

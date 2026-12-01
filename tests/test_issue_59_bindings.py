@@ -55,12 +55,12 @@ def test_widget_bindings_report_objects_kinds_and_worlds(tmp_path):
     # On screen the same facts are one task for the target, in plain words.
     state = page_over(g, ['dashboard:d@a'])
     look = next(task for task in state.tasks() if task.id == 'look')
-    assert 'vCenter (the system that manages your virtual machines)' in look.why
+    assert 'VMware vCenter' in look.why
     assert 'the system that the adapter "OtherAdapter" reads from' in look.why
-    assert any('the widget "Object widget" shows one particular object, "Cluster One"' in step
+    assert any('the widget "Object widget" shows the object "Cluster One"' in step
                for step in look.steps)
     assert not any('World widget' in step or 'Group widget' in step for step in look.steps)
     # A group the dashboard shows that the export does not hold is good to know, not a refusal.
     assert [issue.title for issue in state.issues() if issue.group == 'know'][0] == (
-        'Dashboard: needs a group on the target')
+        'Dashboard: custom group required on the target')
     state.log.close()

@@ -36,6 +36,7 @@ from typing import Dict, List, Optional, Sequence
 
 from vcfcf_migrator import hollow as _hollow
 from vcfcf_migrator import runlog
+from vcfcf_migrator.wording import sp
 from vcfcf_migrator.graph import (
     Graph,
     MissingEdge,
@@ -454,8 +455,8 @@ def render(graph: Graph, selection: Selection, target_user='admin', keep_ownersh
     for node in dashboards:
         count = len(dashboard_supermetrics(graph, node.key))
         if count:
-            noun = 'super metric' if count == 1 else 'super metrics'
-            lines.append(f"{object_label(graph, node)} uses {count} {noun} that must be enabled in a policy on the target.")
+            lines.append(f"{object_label(graph, node)} uses {sp(count, 'super metric')} that must be "
+                         "enabled in a policy on the target.")
     for node in dashboards:
         binding_lines = dashboard_binding_lines(graph, node.key)
         if binding_lines:
@@ -464,9 +465,9 @@ def render(graph: Graph, selection: Selection, target_user='admin', keep_ownersh
     selected_profiles = [object_label(graph, graph.nodes[k]) for k in selection.keys
                          if graph.nodes[k].kind == 'customprofile']
     if selected_profiles:
-        lines.append('Switch on these custom profiles in a policy on the target: '
+        lines.append('Enable these custom profiles in a policy on the target: '
                      + ', '.join(selected_profiles)
-                     + '. A custom profile does nothing until a policy uses it.')
+                     + '. A custom profile has no effect until a policy uses it.')
     selected_metrics = [object_label(graph, graph.nodes[k]) for k in selection.keys if graph.nodes[k].kind == 'supermetric']
     if selected_metrics:
         lines.append('Enable these super metrics in a policy on the target: ' + ', '.join(selected_metrics)
@@ -494,8 +495,8 @@ def render(graph: Graph, selection: Selection, target_user='admin', keep_ownersh
             lines.append("  " + human_missing_line(graph, gap))
     confirmed = [gap for gap in selection.missing_dependencies() if gap in accepted]
     if confirmed:
-        lines.append(f"missing dependencies kept in by decision: {len(confirmed)}; the person "
-                     "confirmed each already exists on the target")
+        lines.append(f"Missing dependencies kept by decision: {len(confirmed)}. Each was confirmed as "
+                     "existing on the target")
         for gap in confirmed:
             lines.append("  " + human_missing_line(graph, gap))
     not_carried = selection.not_carried()

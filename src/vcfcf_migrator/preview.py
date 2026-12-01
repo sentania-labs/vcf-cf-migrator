@@ -363,7 +363,7 @@ def raw_document(graph: Graph, node: Node) -> bytes:
                 return entry.raw
     runlog.warn("document.absent", kind=node.kind, uuid=node.uuid or "", name=node.name,
                 member=node.member, index=node.index, owner=node.owner or None,
-                reason=runlog.prose("the graph places this object in a member that holds no document "
+                reason=runlog.prose("the graph assigns this object to a member that holds no document "
                        "matching its kind, index and identifier"))
     raise PreviewError(f"{node.label()} has no document in {node.member}")
 
@@ -1640,7 +1640,7 @@ def _widget_grid(graph: Graph, widgets: Sequence[dict], columns: int,
             else:
                 subject = ("this widget takes its subject from a selection made outside "
                            "this dashboard: nothing here is wired to feed it, and the "
-                           "values below stand for whatever object arrives")
+                           "the sample values stand for whatever object arrives")
                 preview.context_driven += 1
         preview.subjects[subject_kind] = preview.subjects.get(subject_kind, 0) + 1
         before_elsewhere, before_empty = len(preview.elsewhere), len(preview.empty_codes)
@@ -1678,7 +1678,7 @@ def _widget_grid(graph: Graph, widgets: Sequence[dict], columns: int,
             # its columns nor its metrics. The label is what keeps that
             # honest.
             names = ", ".join(_e(wiring.title(pid)) for pid, _kind in driven_by)
-            inner = (f"<p class='pv-drivenby'>values below stand for one object picked in "
+            inner = (f"<p class='pv-drivenby'>sample values stand for one object selected in "
                      f"{names}; this widget shows nothing until that selection is made</p>"
                      + inner)
         # never_shows is recorded by the subject block above, so it belongs in

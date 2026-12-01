@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- All on-screen text is rewritten in the voice of VCF Operations itself, and a
+  test guards it. Headings are nouns, buttons are a verb and an object, the
+  words are the product's own terms (alert definition, symptom definition,
+  custom group, policy, import, export), one to nine are spelled out inside a
+  sentence, and nothing speaks to the reader as "you". The term list and the
+  style rules are in [docs/ui-terms.md](docs/ui-terms.md). The saved report
+  and checklist, the glossary, the errors from the source and the README
+  follow the same rules.
+  - Review lists decisions under "Decisions required", "Decisions made",
+    "Warnings" and "Summary", and states the condition ("Decisions required: 3")
+    instead of telling the reader what to do next.
+  - A decision names the missing object. A symptom definition, alert
+    definition or recommendation that the export knows only by ID is shown by
+    that ID with the menu path to search for it on the target, and "keep in
+    bundle" is not offered when nothing identifies the missing object.
+    Selections that need the same missing object share one decision, and
+    "Leave out" shows what it removes and how many dependencies go with it.
+  - The checklist and the saved checklist file list every super metric, every
+    policy and every custom group, one per line. No list ends in "and N more".
+  - "Add 150 of 200" shows how many it adds, how many dependencies it brings
+    and how many rows need a decision. The note under a long list says what
+    the button does.
+  - "Sign in" is "Log in", "tick" is "select", and the steps are "Open export",
+    "Select content", "Dashboard owner", "Review", "Save" and "Import on target".
+
 - Custom profiles and configuration files are content the app understands, and
   dependencies it follows. Before, an export's `customprofiles.xml` and its
   configuration file folders were listed as not understood and never carried,
