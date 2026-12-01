@@ -34,11 +34,11 @@ class Picture:
 def project(state):
     graph = state.graph
     roots = ([state.dep_root] if state.dep_root in state.picked else list(state.picked))
-    cache_key = (id(state.selection), tuple(roots), tuple(sorted(state.target_undone)),
-                 id(state.target_answers))
+    cache_key = (tuple(roots), tuple(sorted(state.target_undone)))
     cached = state._memo.get('picture')
-    if cached and cached[0] == cache_key:
-        return cached[1]
+    if (cached and cached[0] == cache_key and cached[1] is state.selection
+            and cached[2] is state.target_answers and cached[3] is graph):
+        return cached[4]
     came = dict.fromkeys(roots)
     queue = deque(roots)
     while queue:
@@ -92,7 +92,7 @@ def project(state):
                 for ancestor in boxes[key].route:
                     boxes[ancestor].attention = True
     picture = Picture(boxes, edges, roots)
-    state._memo['picture'] = (cache_key, picture)
+    state._memo['picture'] = (cache_key, state.selection, state.target_answers, graph, picture)
     return picture
 
 
