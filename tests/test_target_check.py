@@ -45,8 +45,8 @@ def question(kind='supermetric', category='missing', name='Synthetic growth'):
     ({'superMetrics': [{'name': 'Synthetic growth'}], 'pageInfo': {'totalCount': 2}}, 'unknown'),
     ({'superMetrics': [{'id': 'no-name'}]}, 'unknown'),
     ({}, 'unknown'),
-    (HTTPError('https://example.invalid', 403, 'forbidden', {}, None), 'unknown'),
-    (HTTPError('https://example.invalid', 404, 'unsupported', {}, None), 'unknown'),
+    pytest.param(HTTPError('https://example.invalid', 403, 'forbidden', {}, None), 'unknown', id='forbidden'),
+    pytest.param(HTTPError('https://example.invalid', 404, 'unsupported', {}, None), 'unknown', id='unsupported'),
 ])
 def test_exact_complete_name_answers(response, status):
     opener = Opener(response)

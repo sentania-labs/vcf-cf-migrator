@@ -201,7 +201,8 @@ def main():
                     click('Add to bundle', '/select')
                 else:
                     click('Add all', '/add-shown')       # the label goes on to say how many
-                click('Next: review', '/go')        # no dashboards, so no owner to choose
+                click('Next: check target', '/go')  # the optional step comes first
+                click('Skip target check', '/go', lowest=True)   # no dashboards, so no owner to choose
                 click('Next: save', '/go')
                 click('Save bundle', '/save', lowest=True)
                 # The bundle is written first, then the checklist and the report.
