@@ -84,7 +84,7 @@ def test_bridge_coerces_form_values_to_strings(state):
 def test_typing_in_the_search_box_draws_only_the_list(state):
     bridge = desktop.Bridge(state)
     parts = bridge.find('cluster')
-    assert set(parts) == {'list', 'cnt', 'addall'}
+    assert set(parts) == {'list', 'cnt', 'addall', 'addnote'}
     assert state.filter_text == 'cluster'
     assert '<html' not in parts['list'] and 'Cluster' in parts['list']
     assert parts['cnt'] == f'{len(state.visible_nodes())} of {len(state.graph.nodes)}'
@@ -192,7 +192,7 @@ def test_an_action_that_raises_lands_on_the_page_not_in_the_void(state, monkeypa
     bridge = desktop.Bridge(state)
     res = bridge.act("/save", {})
     assert state.note.kind == 'bad' and "disk went away" in state.note.text
-    assert "That did not work." in visible(res["html"])
+    assert "Action failed." in visible(res["html"])
 
 
 def test_a_sign_in_action_that_raises_never_shows_what_was_typed(state, monkeypatch):
@@ -221,7 +221,7 @@ def test_nothing_but_cancel_gets_through_while_a_job_is_on_screen(state):
     desktop.Bridge(state).act('/select', {'key': key, 'on': '1'})
     assert state.picked == before
     page = visible(state.render())
-    assert 'Reading big.zip' in page and 'Cancelling changes nothing.' in page
+    assert 'Reading big.zip' in page and 'Nothing changes until reading finishes.' in page
     desktop.Bridge(state).act('/cancel-job', {})
     assert state.job is None and 'Cancelled.' in state.note.text
 
@@ -269,13 +269,13 @@ def test_short_reason_drops_the_host_path():
 def test_the_file_window_is_the_way_in_and_a_path_box_only_the_fallback(state):
     state.screen = 'open'
     page = state.render()
-    assert 'Choose the export file…' in visible(page) and 'id="zip"' not in page
+    assert 'Select export file…' in visible(page) and 'id="zip"' not in page
     # No file window to open: the same button offers a place to type instead.
     state.file_picker = None
     ui.dispatch(state, "/pick-export", {})
     page = state.render()
     assert state.typed_path and 'id="zip"' in page
-    assert 'The file window could not be opened.' in visible(page)
+    assert 'the file dialog is not available' in visible(page)
 
 
 def test_choosing_opens_whatever_the_file_window_returns(config_dir, export_zip):

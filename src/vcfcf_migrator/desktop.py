@@ -105,8 +105,8 @@ class Bridge:
             state.preview_key, state.doc, state.gloss = '', '', False
             if state.ask is not None:
                 state._drop_question()
-            state.note = ui.Note('bad', '<b>That could not be shown.</b> The app hit a problem it did not '
-                                        f'expect ({ui.e(type(exc).__name__)}). Nothing was changed.')
+            state.note = ui.Note('bad', '<b>Cannot display the screen.</b> Unexpected error '
+                                        f'({ui.e(type(exc).__name__)}). Nothing was changed.')
             try:
                 return {"html": page_html(state), "focus": ""}
             except Exception:  # noqa: BLE001
@@ -162,7 +162,7 @@ class Bridge:
         except SourceError as exc:
             result, text = 'other', str(exc)
         except Exception:
-            result, text = 'other', 'The server could not be reached. Check the address.'
+            result, text = 'other', 'The server is not reachable. Check the address.'
         finally:
             form.clear()
         with state.action_lock:
@@ -180,7 +180,7 @@ class Bridge:
         import webview
         window = getattr(self, '_window', None)
         if not window or kind not in ('ca', 'bundle', 'report'):
-            return {'error': 'The file window is not available here.'}
+            return {'error': 'The file dialog is not available.'}
         try:
             if kind == 'ca':
                 chosen = window.create_file_dialog(webview.OPEN_DIALOG, allow_multiple=False,
@@ -200,7 +200,7 @@ class Bridge:
                 return {'path': value, 'confirmed': value == exact}
             return {'path': value}
         except Exception:
-            return {'error': 'The file window could not be opened.'}
+            return {'error': 'Cannot open the file dialog.'}
 
     def check_release(self) -> dict:
         """Ask once whether a newer version exists, and hand back the header
@@ -268,9 +268,9 @@ class Bridge:
                     detail = (type(exc).__name__ if path.startswith('/conn')
                               else f'{type(exc).__name__}: {exc}')
                     self._state.note = ui.Note(
-                        'bad', '<b>That did not work.</b> The app hit a problem it did not expect '
-                               f'({ui.e(detail)}). Nothing was saved. If it keeps '
-                               'happening, save a support report from Help and settings.')
+                        'bad', '<b>Action failed.</b> Unexpected error '
+                               f'({ui.e(detail)}). Nothing was saved. If the error '
+                               'recurs, save a support report in Help and settings.')
             job = self._state.job
         # A job that finishes at once should not flash a working screen: give
         # it a moment, with the lock released so it can swap its result in.

@@ -37,10 +37,10 @@ def test_view_in_complete_type_is_reported_per_widget_without_blocking(tmp_path)
     # A dashboard that comes with the product is asked about; the two empty
     # widgets are said under the same entry and are not a reason to refuse.
     issue, = state.open_issues()
-    assert issue.title == 'Stock copy: would overwrite the target’s copy' and not issue.hard
-    assert [catch.badge for _node, catch in issue.catches] == ['2 widgets will be empty']
+    assert issue.title == 'Stock copy: overwrites the copy on the target' and not issue.hard
+    assert [catch.badge for _node, catch in issue.catches] == ['2 empty widgets']
     state.screen = 'review'
-    assert 'Importing yours overwrites the target’s copy for good.' in state.render()
+    assert 'Importing overwrites the copy on the target.' in state.render()
     state.log.close()
 
 

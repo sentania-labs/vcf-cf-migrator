@@ -53,7 +53,7 @@ ENUMS = {
         '/clear', '/close-doc', '/close-preview', '/conn-cert-file', '/conn-cert-skip',
         '/conn-cert-undo', '/conn-edited', '/connect', '/doc', '/escape', '/filter',
         '/find', '/finish', '/focus', '/fuller', '/get-update', '/gloss', '/go',
-        '/help', '/issue', '/keep-copy', '/keep-in', '/leave', '/log', '/open',
+        '/help', '/issue', '/keep-copy', '/keep-in', '/leave', '/leave-issue', '/log', '/open',
         '/owner', '/pick-export', '/pick-save', '/preview', '/redraw',
         '/report-problem', '/save', '/select', '/show-all', '/show-in-folder',
         '/support-report', '/task', '/theme', '/tick', '/undo',

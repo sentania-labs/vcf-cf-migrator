@@ -87,8 +87,8 @@ def test_missing_dashboard_is_reported_and_builds(tmp_path, config_dir, capsys):
         state.toggle(key, on=True)
         assert not state.selection.missing_dependencies()
         state.screen, state.issue = 'review', 'i-' + key
-        assert any('one link will not work' in issue.title for issue in state.issues())
-        assert 'most likely because it was deleted on the source' in state.render()
+        assert any('one broken link' in issue.title for issue in state.issues())
+        assert 'most likely deleted on the source' in state.render()
     finally:
         state.log.close()
 

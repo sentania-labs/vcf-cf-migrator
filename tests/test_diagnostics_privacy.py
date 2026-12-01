@@ -128,7 +128,7 @@ def test_the_one_click_report_goes_to_downloads_under_a_name_that_gives_nothing_
     assert 'Ava-Example' not in body and '[Fixture]' not in body
     assert json.loads(body.splitlines()[0])['privacy'] == 'anonymized'
     state.screen = 'help'
-    assert 'to your Downloads folder.' in state.render()
+    assert 'in Downloads.' in state.render()
     state.log.close()
 
 
@@ -140,7 +140,7 @@ def test_a_report_that_cannot_go_to_downloads_falls_back_to_the_save_window(tmp_
     try:
         state = PageState()
         state.save_support_report()
-        assert not state.report_saved and 'could not be saved in Downloads' in state.note.text
+        assert not state.report_saved and 'Cannot save the support report in Downloads' in state.note.text
         elsewhere = tmp_path / 'elsewhere.txt'
         asked = []
         state.dialog = lambda kind, current: asked.append(kind) or {'path': str(elsewhere)}

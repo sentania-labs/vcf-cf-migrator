@@ -208,7 +208,7 @@ def test_the_copies_question_comes_before_review_unless_the_original_owners_are_
     from vcfcf_migrator.ui import can_go
     state = _page_with_everything(graph.build_graph(_same_id_members()))
     assert state.owner_question() == 'copies' and not can_go(state, 'review')
-    assert 'First: which copy of' in state.render()
+    assert 'Copies of ' in state.render()
     state.set_owner('source', both=True)
     assert state.owner_question() == '' and can_go(state, 'review')
     state.log.close()
@@ -267,7 +267,7 @@ def test_dashboards_that_cannot_share_an_owner_are_asked_about_before_review():
         _members(_localized('a', {'res.properties': 'K=caf\\u00e9\n'}),
                  _localized('b', {'res.properties': 'K=cafe\\u00e8\n'}))))
     assert state.owner_question() == 'merge' and not can_go(state, 'review')
-    assert 'these dashboards cannot share one owner' in state.render()
+    assert 'Different dashboard owners' in state.render()
     state.set_owner('source')
     assert state.owner_question() == '' and can_go(state, 'review')
     state.log.close()

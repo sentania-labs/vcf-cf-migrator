@@ -80,12 +80,11 @@ def test_selection_failure_preserves_previous_committed_state(monkeypatch):
 
 def test_the_footer_counts_what_was_chosen_and_what_came_with_it():
     page = state()
-    assert 'Tick at least one thing to continue.' in visible(page.render())
+    assert 'Select content to continue.' in visible(page.render())
     page.toggle('report:report', True)
-    assert ('In your bundle: 5 things. 1 you chose, 4 added automatically because your choice needs '
-            'them.') in visible(page.render())
+    assert ('In bundle: 5. Selected: 1. Added automatically: 4.') in visible(page.render())
     page.clear()
-    assert 'Tick at least one thing to continue.' in visible(page.render())
+    assert 'Select content to continue.' in visible(page.render())
     page.add_shown()
-    assert 'In your bundle: 79 things. 79 you chose.' in visible(page.render())
+    assert 'In bundle: 79. Selected: 79. Added automatically: 0.' in visible(page.render())
     page.log.close()

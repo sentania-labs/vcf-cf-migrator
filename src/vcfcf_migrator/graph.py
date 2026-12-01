@@ -1596,7 +1596,7 @@ def render_tree(graph: Graph, roots: Optional[Sequence[Node]] = None,
                 lines.append(f"{pad}  {text}")
         if node.key in seen or depth >= max_depth:
             if graph.edges.get(node.key):
-                lines.append(f"{pad}  (already shown above)")
+                lines.append(f"{pad}  (already shown)")
             return
         seen = seen | {node.key}
         for target in graph.edges.get(node.key, []):
@@ -1614,7 +1614,7 @@ def render_tree(graph: Graph, roots: Optional[Sequence[Node]] = None,
     orphans = [n for n in graph.ordered() if n.key not in shown]
     if orphans:
         lines.append("")
-        lines.append("also carried, reachable only as a dependency above:")
+        lines.append("also carried, reachable only as a dependency:")
         for node in orphans:
             lines.append("  " + node.label())
     if graph.missing:

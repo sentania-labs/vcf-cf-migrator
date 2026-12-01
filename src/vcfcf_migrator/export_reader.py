@@ -709,8 +709,8 @@ def render_text(export: Export) -> str:
     counts = export.counts()
     lines.append(f"items: {len(export.items)}" + (" (" + ", ".join(f"{k}={counts[k]}" for k in KIND_ORDER if k in counts) + ")" if counts else ""))
     if export.hollow_count():
-        lines.append(_hollow.summary_line(export.hollow_count()) + ": they are marked below, "
-                     "and a build leaves them out unless you select them by name")
+        lines.append(_hollow.summary_line(export.hollow_count()) + ": they are marked in the list, "
+                     "and a build leaves them out unless they are selected by name")
     for it in export.sorted_items():
         lines.append(f"  {it.kind:<21} {it.uuid or '(no uuid)':<40} {it.name}"
                      + (f"  [{_hollow.NOT_FINISHED}]" if it.hollow else ""))

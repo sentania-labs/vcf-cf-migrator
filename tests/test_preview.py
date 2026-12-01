@@ -697,7 +697,7 @@ def test_a_receiver_labels_whose_selection_its_mock_values_stand_for(built):
     object the provider would supply."""
     _members, graph = built
     page = page_for(graph, f"dashboard:{DASHBOARD_ID}@{OWNER}")
-    assert "values below stand for one object picked in [Fixture] Clusters" in page
+    assert "sample values stand for one object selected in [Fixture] Clusters" in page
     assert "shows nothing until that selection is made" in page
 
 

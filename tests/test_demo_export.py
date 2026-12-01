@@ -41,15 +41,15 @@ def test_the_rich_export_holds_one_of_each_situation(files, config_dir):
     # A widget whose view was deleted: said, and not a reason to refuse.
     state.toggle(key('Datastore Health'), True)
     issue, = state.open_issues()
-    assert [catch.badge for _node, catch in issue.catches] == ['One widget will be empty']
+    assert [catch.badge for _node, catch in issue.catches] == ['One empty widget']
     state.toggle(key('Datastore Health'), False)
     # Shared with a company-directory group, and a group with a policy of its own.
     state.toggle(key('Capacity Overview', 'admin'), True)
     titles = [i.title for i in state.issues()]
-    assert 'VM Rightsizing: sharing with Platform Engineering is not carried' in titles
-    assert any('Production Clusters used the policy Production on the source.' in step
-               for task in state.tasks() for step in task.steps)
-    assert 'vCenter (the system that manages your virtual machines)' in state.tasks()[-1].why
+    assert 'VM Rightsizing: sharing with Platform Engineering not carried' in titles
+    assert any('Production Clusters: policy Production' in item
+               for task in state.tasks() for step in task.steps for item in getattr(step, 'items', ()))
+    assert 'VMware vCenter' in state.tasks()[-1].why
     state.log.close()
 
 
@@ -75,12 +75,12 @@ def test_a_dashboard_with_something_missing_is_described_the_same_way_everywhere
     dispatch(state, '/focus', {'key': key})
     page = visible(state.render())
     # One thing is missing, and it is the one the red box names.
-    assert 'Needs something that is not in this export. It needs the super metric "Datastore Daily Delta"' in page
-    assert 'Needs 3 other things, 1 of them missing' in page
+    assert 'Missing dependency. Requires the super metric "Datastore Daily Delta"' in page
+    assert 'Dependencies (3), 1 missing' in page
     assert page.count('Not in this export') == 1
     # The deleted view is not counted as missing: the dashboard still moves.
-    assert 'One widget will be empty.' in page and 'The dashboard still moves' in page
-    assert 'Also listed, in amber: 1 thing that is not in this export but does not stop this moving.' in page
+    assert 'One empty widget' in page and 'The dashboard is moved' in page
+    assert 'Amber: one reference not in the export. It does not block the move.' in page
     assert page.count('Deleted on the source') == 1
     assert '2 of them missing' not in page
     # Review asks about the one missing thing and files the empty widget under good to know.

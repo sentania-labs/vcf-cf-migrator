@@ -1,14 +1,16 @@
 """Wording every surface shares.
 
-Operator-facing strings do not say "widget(s)". The rule was written in one
-module and the other three kept their parentheses, so the helper lives here
-and they all import it.
+On-screen text follows rule 12 of the lab's UX guidance and ``docs/ui-terms.md``:
+nouns for headings, the product's own terms, one to nine spelled out inside a
+sentence, no second-person pronouns. The helpers here keep that in one place.
 """
 from __future__ import annotations
 
+_SPELLED = ('zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine')
+
 
 def plural(count: int, noun: str, plural_form: str = "") -> str:
-    """``1 widget``, ``3 widgets``, ``2 dashboard navigation targets``.
+    """``1 widget``, ``3 widgets``: a count in a label, always in digits.
 
     *plural_form* is for the nouns English does not pluralise with an s.
     """
@@ -17,40 +19,64 @@ def plural(count: int, noun: str, plural_form: str = "") -> str:
     return f"{count} {plural_form or noun + 's'}"
 
 
-LOGIN_SOURCE_HELP = ("Where this account is managed: Local, or a directory or SSO source "
-                     "configured in VCF Operations. Ask your administrator if unsure. "
-                     "Local is the default. You can also type a source name. This form signs in with a username and password, not browser SSO.")
-EXPORT_PASSWORD_HELP = "Keep this password: you will need it when importing the bundle."
-BUILD_PASSWORD_REMINDER = ("Keep the export encryption password you entered when connecting; "
-                           "you will need it to import the bundle.")
-SOURCE_SWITCH_HELP = "A successful switch to another source discards your current selection."
+def spell(count: int) -> str:
+    """``one`` to ``nine`` in words, ``10`` and up in digits: a number inside a sentence."""
+    return _SPELLED[count] if 0 <= count < 10 else str(count)
+
+
+def sp(count: int, noun: str, plural_form: str = "") -> str:
+    """``one widget``, ``three widgets``, ``12 widgets``: a counted noun inside a sentence."""
+    return f"{spell(count)} {noun if count == 1 else (plural_form or noun + 's')}"
+
+
+def cap(text: str) -> str:
+    """The first letter upper case, the rest left as it is."""
+    return text[:1].upper() + text[1:]
+
+
+def are(count: int) -> str:
+    return 'is' if count == 1 else 'are'
+
+
+def was(count: int) -> str:
+    return 'was' if count == 1 else 'were'
+
+
+LOGIN_SOURCE_HELP = ("Where the account is managed: Local, or a directory or SSO source configured in "
+                     "VCF Operations. Local is the default. A source name can be typed. This form logs in "
+                     "with a user name and password, not with browser SSO.")
+EXPORT_PASSWORD_HELP = "Required when importing the bundle."
+BUILD_PASSWORD_REMINDER = "The import of the bundle requires the export password."
+SOURCE_SWITCH_HELP = "A successful switch to another source discards the current selection."
 
 
 # The plain name of each kind of content: one of them, several of them, and
 # one sentence saying what it is. The words are the ones VCF Operations uses,
 # because the person has to find the same things on the target.
 KINDS = {
-    'dashboard': ('Dashboard', 'Dashboards', 'A page of charts and tables that someone built.'),
-    'view': ('View', 'Views', 'A table or chart that dashboards and reports show.'),
+    'dashboard': ('Dashboard', 'Dashboards', 'A page of widgets that show data about objects.'),
+    'view': ('View', 'Views', 'A table or chart that dashboards and reports display.'),
     'supermetric': ('Super metric', 'Super metrics',
-                    'A calculation built from other measurements, such as an average across a cluster.'),
-    'customgroup': ('Group', 'Groups', 'A named set of objects, such as all production clusters.'),
-    'symptom': ('Symptom', 'Symptoms', 'A condition to watch for, such as a value going over a limit.'),
-    'alert': ('Alert', 'Alerts', 'A warning that is raised when its symptoms are seen.'),
-    'recommendation': ('Recommendation', 'Recommendations', 'Advice that is shown with an alert.'),
-    'report': ('Report', 'Reports', 'A document made from views and dashboards.'),
+                    'A metric calculated from other metrics, such as an average across a cluster.'),
+    'customgroup': ('Custom group', 'Custom groups', 'A named set of objects, such as all production clusters.'),
+    'symptom': ('Symptom definition', 'Symptom definitions',
+                'A condition to watch for, such as a metric that exceeds a limit.'),
+    'alert': ('Alert definition', 'Alert definitions',
+              'Defines when an alert is raised and which symptoms trigger it.'),
+    'recommendation': ('Recommendation', 'Recommendations', 'Advice displayed with an alert.'),
+    'report': ('Report', 'Reports', 'A document built from views and dashboards.'),
     'notificationrule': ('Notification rule', 'Notification rules',
-                         'Decides who is told when an alert is raised.'),
+                         'Defines who is notified when an alert is raised.'),
     'notificationtemplate': ('Notification template', 'Notification templates',
                              'The wording of a notification.'),
     'outboundsetting': ('Outbound setting', 'Outbound settings',
-                        'A place notifications are sent to, such as a mail server.'),
+                        'A destination that notifications are sent to, such as a mail server.'),
     'customprofile': ('Custom profile', 'Custom profiles',
-                      'A machine size, such as 4 CPUs and 8 GB of memory, used to work out how many '
-                      'more of them would fit.'),
+                      'A machine size, such as 4 CPUs and 8 GB of memory, used to calculate how many '
+                      'more machines of that size fit.'),
     'configfile': ('Configuration file', 'Configuration files',
-                   'A file that a widget or an add-on reads its settings from, such as the list of '
-                   'metrics a widget shows.'),
+                   'A file that a widget or an adapter reads settings from, such as the metrics a widget '
+                   'displays.'),
 }
 
 

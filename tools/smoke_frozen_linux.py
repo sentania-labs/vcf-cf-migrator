@@ -48,10 +48,10 @@ def main():
                      '^VCF Content Migrator$'], timeout=45, text=True).splitlines()[0]
                 # The test display and native window size are fixed. These are
                 # real pointer events, so the packaged JavaScript bridge runs.
-                # The export named on the command line opens on "Choose content".
+                # The export named on the command line opens on "Select content".
                 # In a 1280 x 860 window: the first row's tick box, then the
                 # next-step button, which is bottom right on every screen
-                # ("Next: review", "Next: save", "Save the bundle").
+                # ("Next: review", "Next: save", "Save bundle").
                 time.sleep(3)
                 for x, y in [TICK_BOX, NEXT_STEP, NEXT_STEP, NEXT_STEP]:
                     subprocess.run(['xdotool', 'mousemove', '--window', window,
