@@ -114,12 +114,15 @@ def test_steps_already_done_can_be_gone_back_to_and_steps_ahead_cannot_be_skippe
     assert 'id="step-open"' in page and 'id="step-owner"' not in page and 'id="step-save"' not in page
     # Nothing chosen: the next step is off, and posting past it does nothing.
     assert re.search(r'id="next"[^>]*disabled', page)
-    for step in ('owner', 'review', 'save', 'target'):
+    for step in ('check', 'owner', 'review', 'save', 'target'):
         act(state, '/go', to=step)
         assert state.screen == 'choose', step
     act(state, '/select', key=SM_EMPTY, on='1')
     assert not can_go(state, 'owner')              # no dashboards: that step is not needed
-    assert 'Next: review →' in visible(state.render())
+    assert 'Next: check target →' in visible(state.render())
+    act(state, '/go', to='check')
+    assert state.screen == 'check'
+    assert 'Skip target check' in visible(state.render())
     act(state, '/go', to='save')
     assert state.screen == 'save' and state.max_step == STEPS.index('save')
     act(state, '/go', to='target')
@@ -481,7 +484,7 @@ def test_the_saved_screen_lets_the_report_and_checklist_be_read_in_place(state, 
     page = visible(act(state, '/doc', k='report'))
     assert 'read-me-report.txt' in page and 'Bundle report' in page and 'Selected (1)' in page
     assert 'Added as dependencies (3)' in page and '(needed by [Fixture] Host rule)' in page
-    assert 'Checks' in page and 'The target was not examined.' in page
+    assert 'Checks' in page and 'This dependency analysis used the export.' in page
     act(state, '/escape')
     page = visible(act(state, '/doc', k='checklist'))
     assert 'Checklist for the target' in page and 'Import read-me.zip' in page
@@ -526,7 +529,7 @@ def test_the_last_step_walks_the_checklist_one_task_at_a_time(state, tmp_path):
     assert 'Done: 2 of 2.' in page and 'Finish' in page
     page = act(state, '/finish', on='1')
     assert 'All tasks done' in visible(page)
-    assert 'The app cannot check the target and relies on these marks.' in visible(page)
+    assert 'Completion is recorded from these marks.' in visible(page)
     assert '<div class="foot">' not in page
     # A tick can be taken back, and a task that is not on the list is ignored.
     act(state, '/finish', on='0')

@@ -169,7 +169,12 @@ def main():
                 click('tick-' + anchor('supermetric:' + EMPTY_SM_ID))
                 wait_for(lambda: len(state.picked) == 1)
                 assert 'Added [Fixture] SM Empty.' in js('document.body.innerText')
-                click('next')                      # no dashboards chosen, so straight to Review
+                click('next')                      # the optional target check comes first
+                wait_for(lambda: 'Target check' in js('document.body.innerText'))
+                # Skipping it is the footer's large button; no dashboards are
+                # chosen, so it goes straight to Review.
+                assert js("(function(){var el=document.querySelector('.foot button.btn-lg[data-act=\"/go\"]');"
+                          "if(!el)return 'missing';el.click();return 'ok';})()") == 'ok'
                 wait_for(lambda: 'Ready to save' in js('document.body.innerText'))
                 click('next')
                 wait_for(lambda: 'Save bundle' in js('document.body.innerText'))

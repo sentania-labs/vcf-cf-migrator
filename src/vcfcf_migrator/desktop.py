@@ -265,7 +265,7 @@ class Bridge:
                     # find. An action that dies has to say so on the page.
                     # What went wrong while signing in can carry what was
                     # typed, so only its kind is shown for those actions.
-                    detail = (type(exc).__name__ if path.startswith('/conn')
+                    detail = (type(exc).__name__ if path.startswith('/conn') or path == '/target-check'
                               else f'{type(exc).__name__}: {exc}')
                     self._state.note = ui.Note(
                         'bad', '<b>Action failed.</b> Unexpected error '

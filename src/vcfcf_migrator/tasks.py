@@ -122,7 +122,7 @@ def _single_objects(graph: Graph, dashboards: Sequence[Node]) -> List[str]:
 
 def build_tasks(graph: Graph, selection, keep_ownership: bool = False, target_user: str = 'admin',
                 bundle_name: str = 'bundle.zip', folder_name: str = '',
-                from_source: bool = False, confirmed=()) -> List[Task]:
+                from_source: bool = False, confirmed=(), confirmed_users=()) -> List[Task]:
     """The ordered list of tasks to do on the target for this bundle.
 
     *confirmed* is the missing dependencies that were kept after the answer
@@ -138,19 +138,22 @@ def build_tasks(graph: Graph, selection, keep_ownership: bool = False, target_us
     out: List[Task] = []
 
     if keep_ownership and dashboards:
-        users = listing(owner_names(graph, dashboards))
+        unconfirmed = [name for name in owner_names(graph, dashboards) if name not in confirmed_users]
+        users = listing(unconfirmed)
         shared = [(n, directory_groups(graph, n)) for n in dashboards]
-        out.append(Task(
-            'users', f'Verify users on the target: {users}',
-            'Each dashboard is imported under its owner on the source. If a user does not exist on the '
-            'target, the import or the owner mapping can fail, and the dashboard is skipped.',
-            ['On the target, open Administration, then Access Control.',
-             f'Check that each user is in the list of user accounts: {users}.']
-            + [f'Check that the group {listing(names)} exists. {object_label(graph, n)} is shared with it '
-               'and is skipped if the group is missing.' for n, names in shared if names]
-            + ['If a user or group is missing, do not import. In this app, select Built-in admin user as '
-               'the owner and save the bundle again.'],
-            know='The import can fail if a dashboard owner does not exist on the target'))
+        group_steps = [f'Check that the group {listing(names)} exists. {object_label(graph, n)} is shared '
+                       'with it and is skipped if the group is missing.' for n, names in shared if names]
+        if unconfirmed or group_steps:
+            out.append(Task(
+                'users', f'Verify users on the target: {users}' if unconfirmed else 'Verify dashboard sharing groups',
+                'Each dashboard is imported under its owner on the source. Missing users or sharing groups '
+                'can cause the dashboard import to fail.',
+                ['On the target, open Administration, then Access Control.']
+                + ([f'Check that each user is in the list of user accounts: {users}.'] if unconfirmed else [])
+                + group_steps
+                + ['If a user or group is missing, do not import. In this app, select Built-in admin user as '
+                   'the owner and save the bundle again.'],
+                know='The import can fail if a dashboard owner or sharing group does not exist on the target'))
     elif not keep_ownership and dashboards and target_user != 'admin':
         out.append(Task(
             'users', f'Verify user {target_user} on the target',
@@ -336,7 +339,7 @@ def build_tasks(graph: Graph, selection, keep_ownership: bool = False, target_us
              'connected to the same systems.'),
             [(f'Open {listing(names)}.' if len(names) <= 6 else f'Open each of the {len(names)} dashboards.'),
              'Wait a few minutes. Super metrics need time to collect data after activation.']
-            + ([f'If the empty widgets show super metrics, repeat "Enable {plural(len(metrics), "super metric")}": '
+            + ([f'If the empty widgets show super metrics, repeat the super metric activation task: '
                 'the super metrics may not be enabled in the policy of those objects.'] if metrics else [])
             + ([f'If other widgets are empty, open Administration, then Integrations. '
                 f'Check that {from_what} is listed and collecting data.',
@@ -437,7 +440,7 @@ def report_blocks(graph: Graph, selection, tasks: Sequence[Task], bundle_name: s
                     'record its dependencies.' if len(unfinished) == 1 else
                     f' Not checked: {names}. They never finished loading on the source, and the export does '
                     'not record their dependencies.')
-    out.append(Block('text', checked + ' The check used the export only. The target was not examined.'))
+    out.append(Block('text', checked + ' This dependency analysis used the export. Any optional target answers are recorded separately.'))
 
     outside = _insight.outside(graph, selection.keys)
     if outside:

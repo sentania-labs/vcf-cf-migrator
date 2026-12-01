@@ -57,6 +57,8 @@ ENUMS = {
         '/owner', '/pick-export', '/pick-save', '/preview', '/redraw',
         '/report-problem', '/save', '/select', '/show-all', '/show-in-folder',
         '/support-report', '/task', '/theme', '/tick', '/undo',
+        '/target-check', '/target-answer', '/target-undo', '/target-leave',
+        '/review-tab', '/dependency',
     )),
 }
 # Measurements produced by the application, never account or content IDs.

@@ -34,13 +34,15 @@ from vcfcf_migrator import selection as _selection
 from vcfcf_migrator import settings as _settings
 from vcfcf_migrator import source as _source
 from vcfcf_migrator import tasks as _tasks
+from vcfcf_migrator import target as _target
+from vcfcf_migrator import targetui as _targetui
 from vcfcf_migrator.export_reader import NotAnExport, read_members
 from vcfcf_migrator.graph import object_label
 from vcfcf_migrator.wording import cap, kind_counts, listing, plural, sp, spell, was
 
-STEPS = ('open', 'choose', 'owner', 'review', 'save', 'target')
+STEPS = ('open', 'choose', 'check', 'owner', 'review', 'save', 'target')
 STEP_NAMES = {'open': 'Open export', 'choose': 'Select content', 'owner': 'Dashboard owner',
-              'review': 'Review', 'save': 'Save', 'target': 'Import on target'}
+              'check': 'Check target', 'review': 'Review', 'save': 'Save', 'target': 'Import on target'}
 # How many rows the list draws at once. A larger export is narrowed by typing.
 LIST_LIMIT = 300
 ISSUES_PAGE = 'https://github.com/sentania-labs/vcf-cf-migrator/issues/new'
@@ -243,6 +245,11 @@ class PageState:
         self.target_user = 'admin'
         self.decided: Dict[str, bool] = {}
         self.issue = ''
+        self.review_tab = 'decisions'
+        self.dep_root = self.dep_focus = self.dep_query = ''
+        self.dep_attention = False
+        self.dep_piles = set()
+        _targetui.reset(self)
         # Saving.
         self.save_name = 'bundle.zip'
         self.save_folder = self.download_directory()
@@ -501,6 +508,9 @@ class PageState:
         self._adopt(new, keep=False)
 
     def _adopt(self, new: Arrival, keep: bool) -> None:
+        _targetui.reset(self)
+        self.dep_root = self.dep_focus = ''
+        self.dep_piles.clear()
         old_graph, old_picked, had_answers = self.graph, list(self.picked), bool(self.decided)
         if self.source_snapshot is not None and self.source_snapshot is not new.snapshot:
             self.close_source()
@@ -1080,7 +1090,10 @@ class PageState:
             return cached[2]
         result = _tasks.build_tasks(self.graph, self.selection, self.owner_mode == 'source',
                                     self.target_user, self.save_name, self.save_folder.name,
-                                    self.source_snapshot is not None, self._confirmed())
+                                    self.source_snapshot is not None, self._confirmed(),
+                                    confirmed_users=[q.name for q in _target.questions(self)
+                                                     if q.category == "owner" and self.target_present(q.key)])
+        result = self.target_tasks(result)
         self._memo['tasks'] = (self.selection, key, result)
         return result
 
@@ -1091,7 +1104,8 @@ class PageState:
         for pick in self.picked:
             if self.decided.get('i-' + pick) and pick in self.insight.blocked:
                 for key in _insight.reach(self.graph, pick):
-                    out.extend(_insight.hard_gaps(self.graph, key))
+                    out.extend(g for g in _insight.hard_gaps(self.graph, key)
+                               if not self.target_present(_target.gap_key(g)))
         return list(dict.fromkeys(out))
 
     def issues(self) -> List[Issue]:
@@ -1110,7 +1124,8 @@ class PageState:
             if not (pick in ins.blocked or pick in ins.stock or pick in ins.unfinished or pick in ins.soft):
                 continue
             nodes = [graph.nodes[k] for k in _insight.reach(graph, pick)]
-            hard = [(n, gap) for n in nodes for gap in _insight.hard_gaps(graph, n.key)]
+            hard = [(n, gap) for n in nodes for gap in _insight.hard_gaps(graph, n.key)
+                    if not self.target_present(_target.gap_key(gap))]
             stock = [n for n in nodes if n.stock_or_derived]
             unfinished = [n for n in nodes if n.hollow]
             catches = [(n, c) for n in nodes for c in _insight.catches(graph, n)]
@@ -1230,11 +1245,37 @@ class PageState:
 
     # -- saving ------------------------------------------------------------
 
+    def target_present(self, key):
+        answer = self.target_answers.get(key)
+        return bool(answer and answer.status == 'present' and key not in self.target_undone)
+
+    def target_tasks(self, result):
+        """Remove only exact checks answered by current, reversible evidence."""
+        from dataclasses import replace
+        pending = _target.questions(self)
+        owners = [q for q in pending if q.category == 'owner']
+        missing_owners = [q.name for q in owners if (a := self.target_answers.get(q.key))
+                          and a.status == 'absent' and q.key not in self.target_undone]
+        if self.owner_mode == 'source' and missing_owners:
+            result = [replace(t, title='Create target users: ' + listing(missing_owners),
+                              steps=['Before importing, create these users on the target: '
+                                     + listing(missing_owners) + '.'] + t.steps) if t.id == 'users' else t
+                      for t in result]
+        disabled = [q.name for q in owners if (a := self.target_answers.get(q.key))
+                    and a.status == 'disabled' and q.key not in self.target_undone]
+        if self.owner_mode == 'source' and disabled:
+            result.insert(0, _tasks.Task('enable-users', 'Enable target users: ' + listing(disabled),
+                                        'Disabled dashboard owners cannot use the imported dashboards.',
+                                        ['Before importing, enable these target users: ' + listing(disabled) + '.']))
+        return result
+
     def accepted_missing(self) -> list:
         """The missing dependencies the person kept in, having said each
         already exists on the target. Only these get past the build's gate."""
-        return list(dict.fromkeys(gap for issue in self.issues() if issue.group == 'kept'
-                                  for _node, gap in issue.hard))
+        manual = [gap for issue in self.issues() if issue.group == 'kept' for _node, gap in issue.hard]
+        automatic = [g for k in self.selection_keys() for g in _insight.hard_gaps(self.graph, k)
+                     if self.target_present(_target.gap_key(g))]
+        return list(dict.fromkeys(manual + automatic))
 
     def kept_lines(self) -> List[str]:
         out = []
@@ -1262,7 +1303,7 @@ class PageState:
             self.graph, self.selection, self.tasks(), self.save_name, self.source_name,
             self.owner_mode == 'source', self.target_user, self.kept_lines(),
             lambda key: self._names(self.needed_by(key, included)), stem + '-checklist.txt',
-            bool(self.accepted_missing()))
+            bool(self.accepted_missing())) + _targetui.report(self)
 
     def save_files(self) -> List[Path]:
         out = self.save_folder / self.save_name
@@ -1427,7 +1468,7 @@ def dispatch(state: "PageState", path: str, form: dict) -> str:
     if path not in KEEPS_NOTE:
         state.note = None
     _runlog.info("page.action", action=path,
-                 fields={} if path.startswith('/conn') else dict(form))
+                 fields={} if path.startswith('/conn') or path == '/target-check' else dict(form))
     state.version += 1
     with state.log.phase("page", action=path):
         return action(state, form) or ''
@@ -1447,6 +1488,8 @@ def can_go(state: "PageState", to: str) -> bool:
         return True
     if not state.picked:
         return False
+    if to == 'check':
+        return True
     if to == 'owner':
         return bool(state.dashboards())
     if state.owner_question():
@@ -1837,7 +1880,41 @@ def _act_redraw(_state: "PageState", _form: dict) -> str:
     return ''
 
 
+def _act_dependency(state, form):
+    state.review_tab = 'dependencies'
+    if 'root' in form:
+        state.dep_root = form['root'] if form['root'] in state.picked else ''
+        state.dep_focus = ''
+    if 'focus' in form:
+        state.dep_focus = form['focus']
+    if form.get('clear'):
+        state.dep_focus = ''
+    if 'query' in form:
+        state.dep_query = form['query'].strip()
+    if 'attention' in form:
+        state.dep_attention = form['attention'] == '1'
+    if form.get('pile'):
+        key = form['pile']
+        if key in state.dep_piles:
+            state.dep_piles.remove(key)
+        else:
+            state.dep_piles.add(key)
+    return ''
+
+
+def _act_review_tab(state, form):
+    if form.get('tab') in ('decisions', 'dependencies', 'after'):
+        state.review_tab = form['tab']
+    return ''
+
+
 ACTIONS = {
+    '/dependency': _act_dependency,
+    '/review-tab': _act_review_tab,
+    '/target-check': _targetui.connect,
+    '/target-answer': _targetui.show,
+    '/target-undo': _targetui.undo,
+    '/target-leave': _targetui.leave,
     '/go': _act_go,
     '/open': _act_open,
     '/pick-export': _act_pick_export,

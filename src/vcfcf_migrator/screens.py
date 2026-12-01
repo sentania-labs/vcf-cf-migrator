@@ -700,7 +700,7 @@ def choose_screen(state) -> Tuple[str, str]:
                + link('/clear', 'Empty bundle'))
     else:
         say = 'Select content to continue.'
-    following = 'owner' if state.dashboards() or not chosen else 'review'
+    following = 'check'
     foot = (button('/go', '← Open another export', to='open') + f'<span class="say">{say}</span>'
             + button('/go', f'Next: {STEP_NAMES[following].lower()} →', primary=True, large=True,
                      off=not chosen, ident='next', to=following))
@@ -812,6 +812,12 @@ def owner_screen(state) -> Tuple[str, str]:
             '<p class="muted">'
             + f'Dashboards: {len(dashboards)}. Selected: {mine}. Added automatically: {len(dashboards) - mine}.'
             + '</p>']
+    if state.target_answers:
+        from .target import questions, LABELS
+        facts = [e(q.name) + ': ' + LABELS[state.target_answers[q.key].status]
+                 + (' (answer undone)' if q.key in state.target_undone else '')
+                 for q in questions(state) if q.category == 'owner' and q.key in state.target_answers]
+        left.append('<div class="lat-banner">Target owner checks: ' + '; '.join(facts) + '</div>')
     back = (f' <b>Selecting this option returns to the copy question for {e(copies[0][0].name)}.</b>'
             if copies else '')
     left.append(_owner_option(
@@ -824,8 +830,8 @@ def owner_screen(state) -> Tuple[str, str]:
         + (f' <b>{"Both" if len(copies[0]) == 2 else "All"} copies of {e(copies[0][0].name)} stay in the '
            'bundle with this option.</b>' if copies else '')
         + '<span class="w"><b>Warning:</b> The import or the owner mapping can fail if a user does not '
-          'exist on the target. A dashboard whose owner or group is missing there is skipped. The app '
-          'cannot check the target.</span>'))
+          'exist on the target. A dashboard whose owner or group is missing there is skipped. '
+          'Unconfirmed users remain on the checklist.</span>'))
     left.append('</div>')
     rows = []
     directory_group = ''
@@ -835,7 +841,13 @@ def owner_screen(state) -> Tuple[str, str]:
         local = _tasks.local_groups(graph, node)
         directory_group = directory_group or (directory[0] if directory else '')
         who = e(owner) if keep else 'admin'
-        if keep and owner != 'admin':
+        answer = state.target_answers.get('owner:' + node.owner)
+        if keep and answer and answer.question.key not in state.target_undone:
+            from .target import LABELS
+            tone = 'ok' if answer.status == 'present' else ('bad' if answer.status == 'absent' else 'warn')
+            who += (f'<div><span class="lat-badge lat-badge--{tone}">'
+                    + LABELS[answer.status] + ' on target</span></div>')
+        elif keep and owner != 'admin':
             who += (f'<div><span class="lat-badge lat-badge--warn">Skipped if {e(owner)} does not exist on '
                     'the target</span></div>')
         if directory:
@@ -930,7 +942,7 @@ def _issue_detail(state, issue, tasks) -> str:
         out.append(f'<p>{e(issue.task.why)}</p>')
         if issue.task.id == 'users':
             out.append('<p class="muted">The owner option "Same owner as on the source" is selected. The '
-                       'app cannot check the target, so verifying these users is the first checklist task. '
+                       'users or sharing groups still need verification before import. '
                        'The built-in admin user avoids the risk.</p><div class="rowbtns">'
                        + button('/go', 'Change owner', to='owner') + '</div>')
         else:
@@ -974,7 +986,7 @@ def _issue_detail(state, issue, tasks) -> str:
             out.append(f'<div class="prob">{_chain(state, pick, node, gap)}<p class="muted">Without it '
                        f'{"the content" if many else name} is incomplete on the target, unless the target '
                        'already has it. An export omits some content that ships with VCF Operations, and '
-                       'the app cannot check the target.'
+                       'this dependency has no confirmed target answer.'
                        + (' The source was queried and gave no answer.'
                           if state.graph.source_asked and gap.kind in _ASKABLE else '')
                        + '</p></div>')
@@ -1081,6 +1093,23 @@ def _issue_detail(state, issue, tasks) -> str:
 
 
 def review_screen(state) -> Tuple[str, str]:
+    from . import dependencies
+    main, foot = _review_decisions(state)
+    tabs = '<div class="rowbtns review-tabs">' + ''.join(
+        button('/review-tab', name, tab=tab, primary=state.review_tab == tab)
+        for tab, name in (('decisions', f'Decisions ({len(state.open_issues())})'),
+                          ('dependencies', 'Dependencies'),
+                          ('after', f'After import ({len(state.tasks())})'))) + '</div>'
+    if state.review_tab == 'dependencies':
+        main = dependencies.render(state)
+    elif state.review_tab == 'after':
+        main = '<div class="lat-card panel"><div class="body">' + ''.join(
+            '<h3>' + e(t.title) + '</h3><p>' + e(t.why) + '</p>' + _steps_html(t.steps)
+            for t in state.tasks()) + '</div></div>'
+    return tabs + main, foot
+
+
+def _review_decisions(state) -> Tuple[str, str]:
     graph = state.graph
     rows = state.issues()
     tasks = state.tasks()
@@ -1137,7 +1166,8 @@ def review_screen(state) -> Tuple[str, str]:
     foot = (button('/go', '← Back', to='owner' if state.dashboards() else 'choose')
             + '<span class="say">'
             + (f'Decisions required: {len(open_)}.' if open_ else
-               'Checked against the export only, not against the target.')
+               ('Target answers are recorded in the report.' if state.target_answers else
+                'Checked against the export only, not against the target.'))
             + '</span>' + button('/go', 'Next: save →', primary=True, large=True, off=bool(open_),
                                  to='save', ident='next'))
     return main, foot
@@ -1265,7 +1295,7 @@ def target_screen(state) -> Tuple[str, str]:
                 + '<div><div class="big">'
                 + ('All tasks done' if everything else f'Open tasks: {left}')
                 + '</div><div class="muted sm">'
-                + ('All checklist tasks are marked done. The app cannot check the target and relies on '
+                + ('All checklist tasks are marked done. Completion is recorded from '
                    'these marks.' if everything else
                    f'{cap(sp(left, "checklist task"))} {"remains" if left == 1 else "remain"} open. '
                    f'{"It is" if left == 1 else "They are"} in the saved checklist file.')
@@ -1494,3 +1524,6 @@ VIEWS = {
     'target': target_screen,
     'help': help_screen,
 }
+
+from .targetui import screen as check_screen
+VIEWS["check"] = check_screen

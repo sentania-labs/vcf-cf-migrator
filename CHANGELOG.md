@@ -75,9 +75,19 @@
 - Source policy names now appear on the checklist for real exports. A real
   export identifies a policy by `key`; the app only read `id`, so "Enabled in
   source policies" always said the policy file could not be read.
-- Not in this change: the read-only target check from the same review, the
-  first step of carrying the job through to the target. It is deferred to a
-  follow-up that starts with pictures for approval.
+- Review has a dependency picture, and the window has an optional read-only
+  target check. The window is now seven steps, with "Check target" between
+  "Select content" and "Dashboard owner".
+  - Review has three tabs: Decisions, Dependencies and After import. Dependencies
+    draws selected content, what it shows and uses, and what those need in three
+    fixed columns. Selecting or hovering over a box traces its route. A kind
+    folds into a counted list past about twelve boxes in a column; what is
+    missing, and the route to it, never folds.
+  - Check target logs in to the target once, looks up only the names in the
+    bundle and signs out. Nothing on the target is changed and nothing is saved.
+    An exact, unambiguous name match settles the matching decision, is recorded
+    in the report, and can be undone. Skipping the step leaves the manual checks
+    as they were.
 - New `ACKNOWLEDGEMENTS.md`, crediting Brock Peterson's VCF Operations dashboard
   exporter for the ideas above. No code was copied.
 - The app has its own icon (two instances with content moving across), in the same

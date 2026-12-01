@@ -19,11 +19,13 @@ import zipfile
 from profile_large_export import make_export
 
 
-# Where the two controls are in the default 1280 x 860 window, measured in the
+# Where the controls are in the default 1280 x 860 window, measured in the
 # real window with document.elementFromPoint over the same one-object export.
-# Re-measure them if the frame's layout changes.
+# Re-measure them if the frame's layout changes. The optional target check
+# shows "Skip target check" to the left of its primary button.
 TICK_BOX = (251, 192)
 NEXT_STEP = (1215, 830)
+SKIP_CHECK = (933, 832)
 
 
 def main():
@@ -51,9 +53,10 @@ def main():
                 # The export named on the command line opens on "Select content".
                 # In a 1280 x 860 window: the first row's tick box, then the
                 # next-step button, which is bottom right on every screen
-                # ("Next: review", "Next: save", "Save bundle").
+                # ("Next: check target", "Next: save", "Save bundle"), and the
+                # skip button on the optional target check between them.
                 time.sleep(3)
-                for x, y in [TICK_BOX, NEXT_STEP, NEXT_STEP, NEXT_STEP]:
+                for x, y in [TICK_BOX, NEXT_STEP, SKIP_CHECK, NEXT_STEP, NEXT_STEP]:
                     subprocess.run(['xdotool', 'mousemove', '--window', window,
                                     str(x), str(y), 'click', '1'], check=True)
                     time.sleep(1.5)
