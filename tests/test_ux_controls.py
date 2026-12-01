@@ -249,7 +249,7 @@ def test_switching_export_is_asked_only_after_a_good_read_and_choices_are_ticked
     dispatch(state, '/ask-no', {})
     assert state.ask is None and state.graph is graph and state.picked == picked and state.screen == 'choose'
     # A different export that lacks one of the choices: the one that is there
-    # is ticked again, and the other is said to be missing.
+    # is selected again, and the other is said to be missing.
     other = tmp_path / 'other-export.zip'
     other.write_bytes(build_export_zip(without=('customgroups.json',)))
     state.open_export(str(other))

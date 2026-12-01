@@ -172,7 +172,7 @@ def main():
                 click('next')                      # no dashboards chosen, so straight to Review
                 wait_for(lambda: 'Ready to save' in js('document.body.innerText'))
                 click('next')
-                wait_for(lambda: 'Save the bundle' in js('document.body.innerText'))
+                wait_for(lambda: 'Save bundle' in js('document.body.innerText'))
                 output = scratch / 'home' / 'Downloads' / 'source-bundle.zip'
                 assert 'source-bundle.zip' in js('document.body.innerText')
                 click('save')
