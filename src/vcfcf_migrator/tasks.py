@@ -336,7 +336,7 @@ def build_tasks(graph: Graph, selection, keep_ownership: bool = False, target_us
              'connected to the same systems.'),
             [(f'Open {listing(names)}.' if len(names) <= 6 else f'Open each of the {len(names)} dashboards.'),
              'Wait a few minutes. Super metrics need time to collect data after activation.']
-            + ([f'If the empty widgets show super metrics, repeat "Enable {plural(len(metrics), "super metric")}": '
+            + ([f'If the empty widgets show super metrics, repeat the super metric activation task: '
                 'the super metrics may not be enabled in the policy of those objects.'] if metrics else [])
             + ([f'If other widgets are empty, open Administration, then Integrations. '
                 f'Check that {from_what} is listed and collecting data.',
@@ -437,7 +437,7 @@ def report_blocks(graph: Graph, selection, tasks: Sequence[Task], bundle_name: s
                     'record its dependencies.' if len(unfinished) == 1 else
                     f' Not checked: {names}. They never finished loading on the source, and the export does '
                     'not record their dependencies.')
-    out.append(Block('text', checked + ' The check used the export only. The target was not examined.'))
+    out.append(Block('text', checked + ' This dependency analysis used the export. Any optional target answers are recorded separately.'))
 
     outside = _insight.outside(graph, selection.keys)
     if outside:

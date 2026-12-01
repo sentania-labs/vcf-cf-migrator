@@ -280,6 +280,50 @@ ol.dosteps { margin:8px 0 0; padding-left:22px; font-size:14px; } ol.dosteps li 
 }
 """
 
+STYLE += """
+.review-tabs { margin:0 0 10px; flex-shrink:0; }
+.dep-layout { display:grid; grid-template-columns:190px minmax(0,1fr); gap:12px; min-height:0; flex:1; }
+.dep-sidebar { overflow:auto; display:flex; flex-direction:column; gap:8px; }
+.dep-sidebar button { white-space:normal; text-align:left; }
+.dep-main { display:flex; flex-direction:column; padding:0; min-height:0; }
+.dep-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:10px; border-bottom:1px solid var(--line); }
+.dep-toolbar input { width:170px; }
+.dep-scroll { flex:1; min-height:0; overflow:auto; padding:12px; }
+.dep-canvas { position:relative; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:46px; min-height:280px; padding-right:22px; }
+.dep-column { position:relative; z-index:1; min-width:0; }
+.dep-column > h3 { margin:10px 0; }
+.dep-box, .dep-pile { display:block; width:100%; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:8px; text-align:left; margin-bottom:10px; min-width:0; overflow-wrap:anywhere; }
+.dep-box { cursor:pointer; }
+.dep-box b, .dep-box span { display:block; }
+.dep-box span { font-size:12px; color:var(--ink-muted); }
+.dep-box.selected { border-color:var(--accent); background:var(--accent-soft); }
+.dep-box.missing { border:2px dashed var(--bad); background:var(--bad-soft); }
+.dep-box.gone { border:2px dashed var(--warn); background:var(--warn-soft); }
+.dep-box.present { border:2px solid var(--ok); background:var(--ok-soft); }
+.dep-box:focus-visible, .dep-box.traced { outline:3px solid var(--accent); outline-offset:2px; }
+.dep-canvas.tracing .dep-box:not(.traced), .dep-canvas.tracing .dep-pile:not(.traced) { opacity:.3; }
+.dep-pile { box-shadow:3px 3px 0 var(--surface),4px 4px 0 var(--line); }
+.dep-pile > button { margin-top:6px; white-space:normal; }
+.dep-pile-list { max-height:220px; overflow:auto; margin-top:8px; }
+.dep-lines { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible; }
+.dep-lines path { fill:none; stroke:var(--ink-muted); stroke-opacity:.55; }
+.dep-lines path.missing { stroke:var(--bad); stroke-dasharray:5 4; stroke-opacity:1; }
+.dep-lines path.traced { stroke:var(--accent); stroke-opacity:1; stroke-width:3; }
+.dep-lines text { fill:var(--ink); font-size:12px; paint-order:stroke; stroke:var(--surface); stroke-width:4px; }
+.dep-canvas.tracing .dep-lines path:not(.traced) { opacity:.15; }
+.dep-legend { display:flex; flex-wrap:wrap; gap:14px; padding:10px; border-top:1px solid var(--line); font-size:12px; }
+.dep-detail { margin-top:12px; }
+.dep-legend span:before { content:""; display:inline-block; width:13px; height:11px; border:1px solid var(--line); border-radius:3px; margin-right:4px; }
+.dep-legend span:first-child:before { border-color:var(--accent); background:var(--accent-soft); }
+.dep-legend .bad:before { border:2px dashed var(--bad); }
+.dep-legend .ok:before { border-color:var(--ok); background:var(--ok-soft); }
+.target-questions { max-height:470px; overflow:auto; }
+.target-answer { display:block; width:100%; border:0; border-radius:6px; background:var(--surface); color:var(--ink); padding:10px; text-align:left; cursor:pointer; }
+.target-answer b, .target-answer span { display:block; overflow-wrap:anywhere; }
+.target-answer.on { background:var(--accent-soft); border-left:3px solid var(--accent); }
+@media(max-width:1100px) { .dep-layout { grid-template-columns:150px minmax(0,1fr); } .dep-canvas { gap:24px; } .steps { gap:3px; } .step { font-size:12px; } }
+"""
+
 # The preview inside the app is a picture to recognise a dashboard by. The
 # internal keys and type codes the standalone preview prints are left out, and
 # nothing in it is smaller than 12 px.
@@ -304,6 +348,51 @@ CLIENT_JS = r"""
   function api() { return window.pywebview && window.pywebview.api; }
   function $(id) { return document.getElementById(id); }
 
+  function drawDependencies() {
+    var canvas = document.querySelector('.dep-canvas');
+    if (!canvas) return;
+    var svg = canvas.querySelector('svg'), base = canvas.getBoundingClientRect();
+    svg.replaceChildren();
+    var nodes = new Map();
+    canvas.querySelectorAll('[data-node]').forEach(el => nodes.set(el.dataset.node, el));
+    JSON.parse(canvas.dataset.edges).forEach(edge => {
+      var a = nodes.get(edge.a), b = nodes.get(edge.b);
+      if (!a || !b) return;
+      var ar = a.getBoundingClientRect(), br = b.getBoundingClientRect();
+      var x1=ar.right-base.left, y1=ar.top+ar.height/2-base.top;
+      var x2=br.left-base.left, y2=br.top+br.height/2-base.top;
+      var bend=Math.max(18, Math.abs(x2-x1)/2);
+      var path=document.createElementNS('http://www.w3.org/2000/svg','path');
+      if(a.closest('.dep-column')===b.closest('.dep-column')) {
+        x2=br.right-base.left;
+        var right=Math.min(base.width-1,Math.max(x1,x2)+20);
+        path.setAttribute('d',`M${x1},${y1} C${right},${y1} ${right},${y2} ${x2},${y2}`);
+      } else {
+        path.setAttribute('d',`M${x1},${y1} C${x1+bend},${y1} ${x2-bend},${y2} ${x2},${y2}`);
+      }
+      path.setAttribute('stroke-width',edge.n>1?5:1.5);
+      if(edge.bad) path.classList.add('missing');
+      path.dataset.a=edge.a; path.dataset.b=edge.b; svg.appendChild(path);
+      if(edge.n>1) {
+        var text=document.createElementNS('http://www.w3.org/2000/svg','text');
+        text.setAttribute('x',(x1+x2)/2); text.setAttribute('y',(y1+y2)/2-5);
+        text.textContent=edge.n; svg.appendChild(text);
+      }
+    });
+    function trace(el) {
+      var route=el?JSON.parse(el.dataset.route||'[]'):[];
+      canvas.classList.toggle('tracing',!!el);
+      nodes.forEach((node,key)=>node.classList.toggle('traced',route.includes(key)));
+      svg.querySelectorAll('path').forEach(p=>p.classList.toggle('traced',route.includes(p.dataset.a)&&route.includes(p.dataset.b)));
+    }
+    canvas.querySelectorAll('.dep-box').forEach(el=>{
+      el.onmouseenter=()=>trace(el); el.onmouseleave=()=>trace(null);
+      el.onfocus=()=>trace(el); el.onblur=()=>trace(null);
+    });
+    var chosen=nodes.get(canvas.dataset.focus);
+    if(chosen) trace(chosen);
+  }
+  window.addEventListener('resize',drawDependencies);
   function remember() {
     document.querySelectorAll('[data-keep]').forEach(function (el) { if (el.id) { keep[el.id] = el.value; } });
   }
@@ -317,6 +406,9 @@ CLIENT_JS = r"""
     });
     // What was typed into the sign-in form is held only while that form, or
     // the download it started, is on screen.
+    if (document.body.dataset.screen !== 'check' || !document.querySelector('[data-form="target-check"]')) {
+      Object.keys(keep).forEach(function(k) { if(k.indexOf('t-')===0) delete keep[k]; });
+    }
     if (document.body.dataset.screen !== 'connect') {
       Object.keys(keep).forEach(function (k) { if (k.indexOf('c-') === 0) { delete keep[k]; } });
     }
@@ -365,6 +457,7 @@ CLIENT_JS = r"""
   }
 
   function afterDraw() {
+    requestAnimationFrame(drawDependencies);
     pollToken++;
     connState();
     // The sign-in choices depend on the address and on how the certificate
@@ -463,6 +556,12 @@ CLIENT_JS = r"""
     if (q) { data.q = q.value; serverQ = q.value; }
     if (extra) { Object.keys(extra).forEach(function (k) { data[k] = extra[k]; }); }
     var path = el.dataset.act;
+    if (path === '/target-check') {
+      // Clear the consumed credentials before any asynchronous bridge call.
+      document.querySelectorAll('[data-form="target-check"] input').forEach(function(input) {
+        if(input.name==='password'||input.name==='username') { input.value=''; delete keep[input.id]; }
+      });
+    }
     if (path === '/conn-test') {
       el.textContent = 'Testing…';
       el.disabled = true;

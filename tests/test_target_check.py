@@ -1,0 +1,147 @@
+"""Read-only evidence and reversible decisions through the public window actions."""
+import io
+import json
+from pathlib import Path
+import sys
+from urllib.error import HTTPError
+
+import pytest
+
+from vcfcf_migrator import source, target, dependencies, tasks
+from vcfcf_migrator.ui import PageState, dispatch, can_go
+from test_ui_text import check_page
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+import demo_export
+
+
+class Opener:
+    def __init__(self, response):
+        self.response = response
+        self.requests = []
+
+    def open(self, request, timeout):
+        self.requests.append(request)
+        if request.full_url.endswith('/acquire'):
+            value = {'token': 'synthetic-token'}
+        elif request.full_url.endswith('/release'):
+            value = {}
+        else:
+            value = self.response
+        if isinstance(value, Exception):
+            raise value
+        return io.BytesIO(json.dumps(value).encode())
+
+
+def question(kind='supermetric', category='missing', name='Synthetic growth'):
+    return target.Question('check', category, kind, name, name)
+
+
+@pytest.mark.parametrize('response,status', [
+    ({'superMetrics': [{'name': 'Synthetic growth'}]}, 'present'),
+    ({'superMetrics': []}, 'absent'),
+    ({'superMetrics': [{'name': 'Synthetic growth extra'}]}, 'absent'),
+    ({'superMetrics': [{'name': 'Synthetic growth'}, {'name': 'Synthetic growth'}]}, 'unknown'),
+    ({'superMetrics': [{'name': 'Synthetic growth'}], 'pageInfo': {'totalCount': 2}}, 'unknown'),
+    ({'superMetrics': [{'id': 'no-name'}]}, 'unknown'),
+    ({}, 'unknown'),
+    (HTTPError('https://example.invalid', 403, 'forbidden', {}, None), 'unknown'),
+    (HTTPError('https://example.invalid', 404, 'unsupported', {}, None), 'unknown'),
+])
+def test_exact_complete_name_answers(response, status):
+    opener = Opener(response)
+    client = target.Client('https://target.example', opener=opener)
+    answers = client.check('synthetic-user', 'synthetic-password', '', [question()])
+    assert answers[0].status == status
+    assert client.token is None
+    assert [(r.get_method(), r.full_url.split('/api')[-1].split('?')[0]) for r in opener.requests] == [
+        ('POST', '/auth/token/acquire'), ('GET', '/supermetrics'), ('POST', '/auth/token/release')]
+    assert 'name=Synthetic+growth' in opener.requests[1].full_url
+
+
+def test_presence_does_not_prove_metric_activation():
+    client = target.Client('https://target.example', opener=Opener({'superMetrics': [{'name': 'Synthetic growth'}]}))
+    answer = client.answer(question(category='metric'))
+    assert answer.present and answer.status == 'unknown'
+    assert 'policy activation' in answer.reason
+
+
+def test_disabled_user_is_not_approved():
+    client = target.Client('https://target.example', opener=Opener({'users': [{'username': 'admin', 'enabled': False}]}))
+    assert client.answer(question('owner', 'owner', 'admin')).status == 'disabled'
+
+
+def test_unverified_routes_and_unnamed_references_do_not_scan_target():
+    opener = Opener({})
+    client = target.Client('https://target.example', opener=opener)
+    assert client.answer(question('configfile')).status == 'unknown'
+    assert client.answer(question(name='')).status == 'unknown'
+    assert not opener.requests
+    with pytest.raises(source.SourceError):
+        client._json('/content/operations/export', {})
+    with pytest.raises(source.SourceError):
+        client._json('/supermetrics', {'name': 'mutation'})
+    assert not opener.requests
+
+
+@pytest.fixture
+def state(tmp_path, monkeypatch):
+    monkeypatch.setenv('VCFCF_MIGRATOR_CONFIG_DIR', str(tmp_path / 'settings'))
+    path = tmp_path / 'demo.zip'
+    path.write_bytes(demo_export.build_export())
+    state = PageState(str(path))
+    node = next(n for n in state.graph.nodes.values() if n.name == 'Datastore Health')
+    state.toggle(node.key, True)
+    yield state
+    state.close_source()
+    state.log.close()
+
+
+def test_found_dependency_settles_only_that_gap_and_undo_restores_it(state, tmp_path):
+    assert state.open_issues()
+    q = next(q for q in target.questions(state) if q.category == 'missing' and q.kind == 'supermetric')
+    state.target_answers[q.key] = target.Answer(q, 'present', 'Exact name match.', True)
+    state.target_host, state.target_when = 'target.example', '2026-12-01 09:00 CST'
+    state._memo.clear()
+    assert not state.open_issues()
+    assert state.accepted_missing()
+    assert 'target.example' in tasks.blocks_text(state.report_blocks())
+    assert not any(t.id == 'verify-missing' for t in state.tasks())
+    state.save_folder = tmp_path
+    state.save()
+    assert state.save_state == 'saved'
+    assert 'Target check' in state.save_files()[1].read_text()
+    dispatch(state, '/target-undo', {'key': q.key})
+    assert state.open_issues() and not state.accepted_missing()
+    assert state.stale
+    assert 'Answer undone' in tasks.blocks_text(state.report_blocks())
+
+
+def test_skip_is_optional_and_screen_strings_follow_terms(state):
+    assert can_go(state, 'check')
+    baseline = [(t.id, t.title) for t in state.tasks()]
+    dispatch(state, '/go', {'to': 'check'})
+    assert not check_page(state.render(), 'check form')
+    dispatch(state, '/go', {'to': 'owner'})
+    assert baseline == [(t.id, t.title) for t in state.tasks()]
+    q = target.questions(state)[0]
+    for status in target.LABELS:
+        state.target_answers = {q.key: target.Answer(q, status, 'Synthetic answer.')}
+        state.target_form = False
+        state.screen = 'check'
+        assert not check_page(state.render(), status)
+    state.screen = 'review'
+    for tab in ('dependencies', 'after', 'decisions'):
+        state.review_tab = tab
+        assert not check_page(state.render(), tab)
+
+
+def test_graph_has_real_routes_and_missing_dependencies(state):
+    picture = dependencies.project(state)
+    gap = next(b for b in picture.boxes.values() if b.gap and b.kind == 'supermetric')
+    assert gap.attention and gap.state == 'missing'
+    assert all(picture.boxes[k].attention for k in gap.route)
+    assert all((a, b) in picture.edges for a, b in zip(gap.route, gap.route[1:]))
+    state.dep_focus = gap.key
+    html = dependencies.render(state)
+    assert gap.name in html and 'Keep' in html

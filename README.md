@@ -60,7 +60,7 @@ Operations credentials. Command-line commands do not check for updates.
 
 ## Create a migration bundle
 
-The window has six steps, shown at the top of every screen. Each screen asks for
+The window has seven steps, shown at the top of every screen. Each screen asks for
 one decision, and the button at the bottom right is always the next step.
 Completed steps stay clickable.
 
@@ -82,24 +82,39 @@ Completed steps stay clickable.
    of 200** add everything shown that needs no decision. The button shows the
    count and the number of dependencies it brings along before it is pressed,
    and the number of rows that need a decision and are skipped.
-3. **Dashboard owner.** Every dashboard belongs to a user. **Built-in admin
+3. **Check target.** This optional step logs in to the target for read-only name
+   lookups of dashboard owners, required adapters, missing dependencies and super
+   metrics. Credentials are used once and discarded. Certificate handling is the
+   same as source login. Each named result is present, not present, present but
+   disabled, or could not be checked with a reason. An exact, unambiguous match
+   settles the corresponding dependency decision and is recorded in the report;
+   **Undo target answer** restores manual verification. Names establish presence,
+   not equivalent definitions. Unsupported lookups and super metric policy
+   activation remain unconfirmed. No target content is changed. **Skip target
+   check** preserves the existing manual checks.
+4. **Dashboard owner.** Every dashboard belongs to a user. **Built-in admin
    user** is the default and the safest option, because that user exists on every
    target. **Same owner as on the source** keeps sharing as it is and can fail
    when a user does not exist on the target. A table shows the result for every
    dashboard. If two copies of the same dashboard under different owners are in
    the bundle, the step asks which copy to keep.
-4. **Review.** **Decisions required** lists what cannot be corrected after the
+5. **Review.** **Decisions required** lists what cannot be corrected after the
    import: a dashboard that never finished loading on the source, a dashboard that
    replaces a built-in dashboard, or content with a missing dependency. A
    decision about content with a missing dependency names the missing object.
    Selections that need the same missing object share one decision. **Leave out**
    shows the number of selections and dependencies it removes. **Warnings** lists
    what needs no decision. Saving is blocked until every decision under
-   **Decisions required** is answered.
-5. **Save.** The bundle is saved to Downloads unless **Change name or folder…**
+   **Decisions required** is answered. **Dependencies** shows selected content,
+   direct dependencies and further dependencies in three fixed columns. Selecting
+   or hovering over a box traces its route. Large columns fold content by type
+   into counted, expandable lists; unresolved dependencies and their routes stay
+   visible. The selection list, name search and unresolved filter narrow the
+   picture. **After import** contains the checklist.
+6. **Save.** The bundle is saved to Downloads unless **Change name or folder…**
    selects another folder. A report and a checklist are saved beside it, and both
    can be read in the app. The migrator saves the bundle and does not import it.
-6. **Import on target.** The last screen is the checklist for the bundle, one
+7. **Import on target.** The last screen is the checklist for the bundle, one
    task at a time with the menu path for each step: import the file, enable the
    super metrics, check custom group policies, share dashboards again where
    sharing was not carried. A task that lists names, such as the super metrics to
