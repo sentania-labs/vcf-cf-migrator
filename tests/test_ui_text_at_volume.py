@@ -146,3 +146,32 @@ def test_the_note_under_a_long_list_says_what_the_button_does(config_dir, tmp_pa
     assert re.search(rf'The first {LIST_LIMIT} of {LIST_LIMIT + 100} are shown', page)
     assert f'applies to all {addable} that need no decision, including rows that are not shown' in page
     state.log.close()
+
+
+def test_a_shared_answer_names_every_missing_object_it_covers(tmp_path, config_dir):
+    import io
+    import zipfile
+    source = zipfile.ZipFile(io.BytesIO(large_export.build(dashboards=4, super_metrics=4, alerts=80)))
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w') as out:
+        for item in source.infolist():
+            data = source.read(item.filename)
+            if item.filename == 'alertdefs.xml':
+                data = data.replace(
+                    b'<SymptomSet ref="SymptomDefinition-VMWARE-BuiltIn1" aggregation="all"/>',
+                    b'<SymptomSet ref="SymptomDefinition-VMWARE-BuiltIn1" aggregation="all"/>'
+                    b'<SymptomSet ref="SymptomDefinition-VMWARE-BuiltIn2" aggregation="all"/>')
+            out.writestr(item, data)
+    path = tmp_path / 'shared.zip'
+    path.write_bytes(buffer.getvalue())
+    state = PageState(str(path))
+    try:
+        pick_all(state, 'alert')
+        act(state, '/go', to='review')
+        shared = [i for i in state.open_issues() if i.title.endswith(' and 1 more: required by 3 alert definitions')]
+        assert len(shared) == 1
+        assert 'SymptomDefinition-VMWARE-BuiltIn1' in shared[0].title
+        page = visible(act(state, '/issue', id=shared[0].id))
+        assert 'SymptomDefinition-VMWARE-BuiltIn2' in page
+    finally:
+        state.log.close()

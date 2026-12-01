@@ -4,10 +4,9 @@ The rules come from rule 12 of the lab's UX guidance and from the HOL manual
 style guide: noun headings, no second-person pronouns, no vague nouns, one to
 nine spelled out inside a sentence, the product's own terms, no agent-speak.
 
-Two checks run the same patterns. One reads the text of every screen and of
-the saved files, driven through the window's own actions on the invented demo
-export. The other reads every string literal in the modules that write
-on-screen text, so a message that no walk reaches is covered too.
+Three checks run the same patterns. One reads the text of every screen, driven
+through the window's own actions on the invented demo export. One reads the
+saved checklist and report. The last reads the README.
 """
 from __future__ import annotations
 
@@ -185,6 +184,9 @@ def _drive(files, tmp_path, monkeypatch):
         snap('review ' + issue.id)
     act('/clear')
     snap('ask clear')
+    act('/ask-no')
+    state.open_export(str(files['ops-prod-content-export.zip']))
+    snap('ask switch')
     act('/ask-no')
     for _ in range(40):
         pending = state.open_issues()

@@ -245,7 +245,7 @@ def test_switching_export_is_asked_only_after_a_good_read_and_choices_are_ticked
     assert state.ask['kind'] == 'switch' and state.ask['same'] and state.graph is graph
     page = visible(state.render())
     assert 'Reload fixture-export.zip' in page
-    assert 'Of your 2 selections, the ones that exist in the export are ticked again.' in page
+    assert 'Selections that exist in the export are selected again. Current selections: 2.' in page
     dispatch(state, '/ask-no', {})
     assert state.ask is None and state.graph is graph and state.picked == picked and state.screen == 'choose'
     # A different export that lacks one of the choices: the one that is there
