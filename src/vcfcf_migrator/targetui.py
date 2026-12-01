@@ -41,12 +41,6 @@ def connect(state, form):
         state.target_error = 'Cannot connect to the target.'
         return ''
 
-    if not test:
-        state.target_answers = {}
-        state.target_undone = set()
-        state._memo.clear()
-        state.changed()
-
     def work(job):
         client.cancelled = job.cancel.is_set
         try:

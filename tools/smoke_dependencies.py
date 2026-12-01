@@ -25,7 +25,7 @@ import demo_export as demo
 import large_export
 from smoke_native import wait_for
 from smoke_ux import MainThread, CONTRAST, OVERFLOW
-from vcfcf_migrator import desktop, releases, target
+from vcfcf_migrator import desktop, releases, target, tasks
 from vcfcf_migrator.ui import PageState
 from vcfcf_migrator.uipage import anchor
 import webview
@@ -76,8 +76,10 @@ def stand_in(folder, fail_first=False):
             seen.append((self.command, path, query))
             code = 200
             if path == '/auth/token/acquire':
-                assert json.loads(body)['password'] == 'synthetic-password'
-                response = {'token': 'synthetic-token'}
+                if json.loads(body)['password'] == 'synthetic-password':
+                    response = {'token': 'synthetic-token'}
+                else:
+                    code, response = 401, {}
             elif path == '/auth/token/release':
                 response = {}
             elif path == '/versions/current':
@@ -286,7 +288,19 @@ def main():
                 click('button[data-act="/target-undo"]')
                 assert any(i.hard for i in state.open_issues())
                 shot(prefix + 'c2-undo')
+                previous_answers = dict(state.target_answers)
+                previous_undone = set(state.target_undone)
+                previous_report = tasks.blocks_text(state.report_blocks())
                 click('button[data-act="/target-answer"][data-retry]')
+                login()
+                fill('#t-password', 'synthetic-wrong-password')
+                click('button[data-act="/target-check"][data-uses]')
+                assert state.target_error
+                assert state.target_answers == previous_answers
+                assert state.target_undone == previous_undone
+                assert tasks.blocks_text(state.report_blocks()) == previous_report
+                assert js('document.querySelector("#t-password").value') == ''
+                shot(prefix + 'c2-retry-failed')
                 login()
                 click('button[data-act="/target-check"][data-uses]')
                 assert not any(i.hard for i in state.open_issues())

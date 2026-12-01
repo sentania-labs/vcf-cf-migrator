@@ -3,6 +3,7 @@ import io
 import json
 from pathlib import Path
 import sys
+import threading
 from urllib.error import HTTPError
 
 import pytest
@@ -174,3 +175,75 @@ def test_partial_owner_answers_shorten_only_answered_tasks(state):
     assert 'Present on target' in state.render()
     dispatch(state, '/target-undo', {'key': owner.key})
     assert 'dana.reyes' in next(t for t in state.tasks() if t.id == 'users').title
+
+
+@pytest.mark.parametrize('outcome', ['authentication', 'certificate', 'cancelled', 'success'])
+def test_retry_keeps_previous_evidence_until_results_are_applied(state, tmp_path, monkeypatch, outcome):
+    pending = target.questions(state)
+    gap = next(q for q in pending if q.category == 'missing' and q.kind == 'supermetric')
+    owner = next(q for q in pending if q.category == 'owner')
+    previous = {q.key: target.Answer(q, 'present', 'Exact name match.') for q in (gap, owner)}
+    state.target_answers = dict(previous)
+    state.target_undone = {owner.key}
+    state.target_host, state.target_when = 'previous.example', '2026-12-01 09:00 CST'
+    state.owner_mode = 'source'
+    state._memo.clear()
+    state.save_folder = tmp_path
+    state.save()
+    assert state.save_state == 'saved' and not state.stale
+    before = tasks.blocks_text(state.report_blocks())
+    assert not state.open_issues() and state.accepted_missing()
+
+    started, finish = threading.Event(), threading.Event()
+    replacement = [target.Answer(gap, 'absent', 'No exact name match.'),
+                   target.Answer(owner, 'present', 'Enabled exact match.')]
+
+    def check(client, **credentials):
+        started.set()
+        assert finish.wait(5), 'The test did not release the target check'
+        if outcome == 'authentication':
+            raise source.SignInRefused('Authentication failed (HTTP 401).')
+        if outcome == 'certificate':
+            raise source.CertificateProblem('The target certificate is not trusted.')
+        return replacement
+
+    monkeypatch.setattr(target.Client, 'check', check)
+    state.background = True
+    dispatch(state, '/go', {'to': 'check'})
+    dispatch(state, '/target-answer', {'retry': '1'})
+    dispatch(state, '/target-check', {'address': 'https://replacement.example',
+                                    'username': 'synthetic-user', 'password': 'synthetic-password'})
+    job = state.job
+    try:
+        assert started.wait(5) and job is not None
+        # A retry in flight is not a new completed check, even for another address.
+        assert state.target_answers == previous
+        assert state.target_undone == {owner.key}
+        assert tasks.blocks_text(state.report_blocks()) == before
+        assert state.save_state == 'saved' and not state.stale
+        if outcome == 'cancelled':
+            dispatch(state, '/cancel-job', {})
+    finally:
+        finish.set()
+        if job is not None:
+            assert job.done.wait(5), 'The target check did not finish'
+
+    if outcome == 'success':
+        assert state.target_answers == {a.question.key: a for a in replacement}
+        assert not state.target_undone
+        assert state.target_host == 'replacement.example'
+        assert state.target_when != '2026-12-01 09:00 CST'
+        assert any(issue.hard for issue in state.open_issues())
+        assert not state.accepted_missing()
+        assert not any(t.id == 'users' for t in state.tasks())
+        assert state.stale and state.save_state == 'ready'
+        assert 'replacement.example' in tasks.blocks_text(state.report_blocks())
+    else:
+        assert state.target_answers == previous
+        assert state.target_undone == {owner.key}
+        assert state.target_host == 'previous.example'
+        assert state.target_when == '2026-12-01 09:00 CST'
+        assert not state.open_issues() and state.accepted_missing()
+        assert any(t.id == 'users' for t in state.tasks())
+        assert tasks.blocks_text(state.report_blocks()) == before
+        assert state.save_state == 'saved' and not state.stale
