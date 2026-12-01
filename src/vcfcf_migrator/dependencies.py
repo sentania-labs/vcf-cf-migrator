@@ -46,11 +46,11 @@ def project(state):
             if key in graph.nodes and key not in came:
                 came[key] = parent
                 queue.append(key)
-    usage = defaultdict(int)
+    usage = defaultdict(set)
     if len(roots) > 1:
         for root in roots:
             for key in insight.reach(graph, root):
-                usage[key] += 1
+                usage[key].add(root)
     boxes, edges = {}, []
     for key, parent in came.items():
         node = graph.nodes[key]
@@ -59,7 +59,7 @@ def project(state):
             route.append(at)
             at = came[at]
         route.reverse()
-        col = 0 if node.kind == 'dashboard' or key in roots else (1 if len(route) == 2 else 2)
+        col = 0 if node.kind == 'dashboard' or key in roots else (2 if node.kind == 'supermetric' else 1)
         why = 'Selected' if key in roots else ('Linked dashboard' if node.kind == 'dashboard'
                                               else 'Added automatically')
         if parent:
@@ -69,7 +69,8 @@ def project(state):
             why = ('Widget ' + widget) if widget else 'Required by ' + state.label(parent)
         attention = node.hollow or node.stock_or_derived
         boxes[key] = Box(key, state.label(key), node.kind, col, why,
-                         'selected' if key in roots else 'included', route, usage[key], attention)
+                         'selected' if key in roots else 'included', route, len(usage[key]), attention)
+    gap_usage = defaultdict(set)
     for key in came:
         edges.extend((key, dest) for dest in graph.edges.get(key, ()) if dest in came)
         for gap in graph.missing_for(key):
@@ -83,6 +84,8 @@ def project(state):
                 boxes[ident] = Box(ident, insight.missing_thing(gap)[1], gap.kind,
                                    min(2, boxes[key].column + 1), 'Required by ' + state.label(key),
                                    status, boxes[key].route + [ident], attention=attention, gap=gap)
+            gap_usage[ident].update(usage[key])
+            boxes[ident].shared = len(gap_usage[ident])
             edges.append((key, ident))
             if attention:
                 for ancestor in boxes[key].route:
@@ -113,9 +116,11 @@ def render(state):
             groups[(box.column, box.kind)].append(box)
     visible, piles, representative = {}, {}, {}
     for (column, kind), group in groups.items():
-        important = [b for b in group if b.attention or b.shared > 1 or (selected and b.key in selected.route)]
-        ordinary = [b for b in group if b not in important]
+        important = [b for b in group if b.attention or b.gap is not None or b.shared > 1 or (selected and b.key in selected.route)]
+        important_keys = {b.key for b in important}
+        ordinary = [b for b in group if b.key not in important_keys]
         fold = len([b for b in boxes.values() if b.column == column and b.key in shown]) > 12
+        important.sort(key=lambda b: not b.attention)
         keep = important + ([] if fold else ordinary)
         for box in keep:
             visible[box.key] = box
@@ -134,7 +139,10 @@ def render(state):
             line_counts[(a, b)] += 1
     sidebar = button('/dependency', f'Show {plural(len(state.picked), "selection")}', root='')
     sidebar += ''.join(button('/dependency', state.label(key)
-                              + (' · Missing dependencies' if key in state.insight.blocked else ''), root=key)
+                              + (' · Missing dependencies' if any(
+                                  not state.target_present(target.gap_key(g))
+                                  for k in insight.reach(state.graph, key)
+                                  for g in insight.hard_gaps(state.graph, k)) else ''), root=key)
                        for key in state.picked)
     missing = sum(b.state in ('missing', 'gone') for b in boxes.values())
     controls = ('<div class="dep-toolbar" data-form="dependency"><b>'
@@ -157,7 +165,7 @@ def render(state):
                 + (f'<span>{state_text}</span>' if state_text else '') + '</button>')
 
     columns = []
-    for col, title in enumerate(('Selected content and linked dashboards', 'Direct dependencies', 'Further dependencies')):
+    for col, title in enumerate(('Selected content', 'Dependencies', 'Further dependencies')):
         content = []
         for kind in dict.fromkeys(b.kind for b in visible.values() if b.column == col):
             content.append(f'<h3>{e(kind_many(kind))}</h3>')
@@ -173,7 +181,10 @@ def render(state):
                                        + ''.join(node(b) for b in piles[key]) + '</div>')
                     content.append('</div>')
                 else:
-                    content.append(node(box))
+                    if box.kind == 'dashboard' and box.key not in picture.roots:
+                        content.append('<div class="dep-linked"><span class="lat-hint">Linked dashboard</span>' + node(box) + '</div>')
+                    else:
+                        content.append(node(box))
         columns.append('<section class="dep-column"><h3>' + title + '</h3>' + ''.join(content) + '</section>')
     lines = [{'a': anchor(a), 'b': anchor(b), 'n': n,
               'bad': boxes.get(b) is not None and boxes[b].state in ('missing', 'gone')}

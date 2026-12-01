@@ -18,7 +18,7 @@ def reset(state):
 
 
 def connect(state, form):
-    from .ui import Note, e
+    from .ui import Note
     address = form.get('address', '').strip()
     credentials = {k: form.get(k, '') for k in ('username', 'password', 'auth_source')}
     test = form.get('test') == '1'
@@ -150,7 +150,7 @@ def screen(state):
                 button('/cancel-job', 'Cancel target check'))
     pending = target.questions(state)
     if state.target_form:
-        form = ['<div class="center"><h2>Target check</h2><p class="muted">Optional read-only check of '
+        form = ['<div class="center scrolls"><h2>Target check</h2><p class="muted">Optional read-only check of '
                 'VCF Operations.</p><div class="lat-banner lat-banner--ok">No target content is changed. '
                 'Credentials are used once and are never saved.</div>', _note(state),
                 '<div class="two" data-form="target-check"><div class="lat-card">']
@@ -181,7 +181,7 @@ def screen(state):
             form.append(f'<h3>{label} ({len(rows)})</h3><ul>'
                         + ''.join('<li>' + e(q.name) + '</li>' for q in rows) + '</ul>')
         form.append('<p>Exact name matches only. Unsupported checks remain unconfirmed.</p></div></div></div>')
-        footer += button('/target-check', f'Check {len(pending)} target references', primary=True,
+        footer += button('/target-check', f'Check {plural(len(pending), "target reference")}', primary=True,
                          uses='target-check', large=True)
         return ''.join(form), footer
     rows = []
@@ -196,7 +196,7 @@ def screen(state):
         rows.append(f'<h3>{label} ({len(subset)})</h3>')
         for answer in subset:
             q = answer.question
-            rows.append('<button class="target-answer ' + ('on' if answer is selected else '')
+            rows.append('<button class="target-answer ' + answer.status + ' ' + ('on' if answer is selected else '')
                         + '" data-act="/target-answer" data-key="' + e(q.key) + '"><b>'
                         + symbols[answer.status] + ' ' + e(q.name) + '</b><span>'
                         + target.LABELS[answer.status] + (' · Answer undone' if q.key in state.target_undone else '')
@@ -214,26 +214,28 @@ def screen(state):
             detail += ('This dependency no longer requires a Review decision.' if q.category == 'missing'
                        else 'The presence check is complete.') + '</div>'
             detail += button('/target-undo', 'Undo target answer', key=q.key)
-        elif selected.status == 'absent':
+        elif selected.status in ('absent', 'disabled'):
             if q.category == 'owner':
                 detail += '<p>Dashboards imported under this user can be skipped. The owner option applies to all selected dashboards.</p>'
                 detail += button('/owner', f'Assign {sp(len(state.dashboards()), "dashboard")} to admin', mode='admin')
-                detail += button('/owner', f'Keep {plural(len(state.dashboards()), "dashboard owner")}', mode='source')
             else:
                 detail += '<p>Dependent content can fail after import. The named verification task remains on the checklist.</p>'
             picks = affected_picks(state, q)
             from .selection import close
             remaining = close(state.graph, [p for p in state.picked if p not in picks])
             removed = len(state.selection.keys) - len(remaining.keys)
-            detail += button('/target-leave', f'Remove {len(picks)} selections and {removed - len(picks)} dependencies', key=q.key)
+            detail += button('/target-leave', f'Remove {sp(len(picks), "selection")} and '
+                             f'{sp(removed - len(picks), "dependency", "dependencies")}', key=q.key)
+            if q.category == 'owner':
+                detail += button('/owner', f'Keep {plural(len(state.dashboards()), "dashboard owner")}', mode='source')
             detail += button('/go', 'Review dependencies', to='review')
         else:
-            detail += '<p>No activation or presence is assumed. The named task remains on the checklist.</p>'
+            detail += '<p>Unconfirmed checks remain on the checklist.</p>'
             detail += button('/target-answer', 'Check target again', retry='1')
     summary = ' · '.join(f'{target.LABELS[status]}: {sum(a.status == status for a in answers)}' for status in target.LABELS)
     main = ('<div class="lat-card"><h2>Target answers</h2><p>' + e(state.target_host + ', ' + state.target_when)
             + '. No target content was changed. Credentials were discarded.</p><p>' + summary + '</p>'
             + button('/target-answer', 'Check target again', retry='1') + '</div>' + _note(state)
-            + '<div class="split wide-right"><div class="lat-card panel"><div class="body">' + ''.join(rows)
+            + '<div class="split wide-right target-results"><div class="lat-card panel"><div class="body">' + ''.join(rows)
             + '</div></div><div class="lat-card panel"><div class="body">' + detail + '</div></div></div>')
     return main, footer

@@ -1090,7 +1090,9 @@ class PageState:
             return cached[2]
         result = _tasks.build_tasks(self.graph, self.selection, self.owner_mode == 'source',
                                     self.target_user, self.save_name, self.save_folder.name,
-                                    self.source_snapshot is not None, self._confirmed())
+                                    self.source_snapshot is not None, self._confirmed(),
+                                    confirmed_users=[q.name for q in _target.questions(self)
+                                                     if q.category == "owner" and self.target_present(q.key)])
         result = self.target_tasks(result)
         self._memo['tasks'] = (self.selection, key, result)
         return result
@@ -1252,10 +1254,6 @@ class PageState:
         from dataclasses import replace
         pending = _target.questions(self)
         owners = [q for q in pending if q.category == 'owner']
-        # Keep shared-group verification even when every owner is present.
-        if owners and all(self.target_present(q.key) for q in owners) and not any(
-                _tasks.directory_groups(self.graph, n) for n in self.dashboards()):
-            result = [t for t in result if t.id != 'users']
         missing_owners = [q.name for q in owners if (a := self.target_answers.get(q.key))
                           and a.status == 'absent' and q.key not in self.target_undone]
         if self.owner_mode == 'source' and missing_owners:
@@ -1263,6 +1261,12 @@ class PageState:
                               steps=['Before importing, create these users on the target: '
                                      + listing(missing_owners) + '.'] + t.steps) if t.id == 'users' else t
                       for t in result]
+        disabled = [q.name for q in owners if (a := self.target_answers.get(q.key))
+                    and a.status == 'disabled' and q.key not in self.target_undone]
+        if self.owner_mode == 'source' and disabled:
+            result.insert(0, _tasks.Task('enable-users', 'Enable target users: ' + listing(disabled),
+                                        'Disabled dashboard owners cannot use the imported dashboards.',
+                                        ['Before importing, enable these target users: ' + listing(disabled) + '.']))
         return result
 
     def accepted_missing(self) -> list:

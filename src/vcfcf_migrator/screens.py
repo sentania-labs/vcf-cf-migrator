@@ -841,7 +841,13 @@ def owner_screen(state) -> Tuple[str, str]:
         local = _tasks.local_groups(graph, node)
         directory_group = directory_group or (directory[0] if directory else '')
         who = e(owner) if keep else 'admin'
-        if keep and owner != 'admin':
+        answer = state.target_answers.get('owner:' + node.owner)
+        if keep and answer and answer.question.key not in state.target_undone:
+            from .target import LABELS
+            tone = 'ok' if answer.status == 'present' else ('bad' if answer.status == 'absent' else 'warn')
+            who += (f'<div><span class="lat-badge lat-badge--{tone}">'
+                    + LABELS[answer.status] + ' on target</span></div>')
+        elif keep and owner != 'admin':
             who += (f'<div><span class="lat-badge lat-badge--warn">Skipped if {e(owner)} does not exist on '
                     'the target</span></div>')
         if directory:
@@ -936,7 +942,7 @@ def _issue_detail(state, issue, tasks) -> str:
         out.append(f'<p>{e(issue.task.why)}</p>')
         if issue.task.id == 'users':
             out.append('<p class="muted">The owner option "Same owner as on the source" is selected. The '
-                       'target check has not confirmed these users, so verification remains the first checklist task. '
+                       'users or sharing groups still need verification before import. '
                        'The built-in admin user avoids the risk.</p><div class="rowbtns">'
                        + button('/go', 'Change owner', to='owner') + '</div>')
         else:
@@ -1092,7 +1098,7 @@ def review_screen(state) -> Tuple[str, str]:
     tabs = '<div class="rowbtns review-tabs">' + ''.join(
         button('/review-tab', name, tab=tab, primary=state.review_tab == tab)
         for tab, name in (('decisions', f'Decisions ({len(state.open_issues())})'),
-                          ('dependencies', f'Dependencies ({len(state.selection.keys)})'),
+                          ('dependencies', 'Dependencies'),
                           ('after', f'After import ({len(state.tasks())})'))) + '</div>'
     if state.review_tab == 'dependencies':
         main = dependencies.render(state)

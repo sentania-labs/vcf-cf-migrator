@@ -97,7 +97,21 @@ class Client(source.Client):
         if not authentication and (data is not None or route not in
                 {r[0] for r in ROUTES.values()} | {'/auth/sources', '/versions/current'}):
             raise source.SourceError('The target check refused an unsupported request.')
-        return super()._request(path, data, extra_headers, refusable)
+        try:
+            return super()._request(path, data, extra_headers, refusable)
+        except (source.Cancelled, source.CertificateProblem, source.SignInRefused):
+            raise
+        except source.SourceError as exc:
+            message = str(exc)
+            if '403' in message:
+                message = 'The account cannot read this content on the target (HTTP 403).'
+            elif '404' in message:
+                message = 'The target does not provide this lookup (HTTP 404).'
+            elif 'Connection failed' in message:
+                message = 'Cannot reach the target. Check its address, certificate and network connection.'
+            elif 'export' in message:
+                message = 'The target could not complete the read-only request.'
+            raise source.SourceError(message) from None
 
     def answer(self, question):
         route = ROUTES.get(question.kind)
@@ -140,8 +154,13 @@ class Client(source.Client):
             return unknown('More than one target match has this exact name.')
         if not matches:
             return Answer(question, 'absent', 'No exact name match was returned.')
-        if question.category == 'owner' and matches[0].get('enabled') is False:
-            return Answer(question, 'disabled', 'The target user account is disabled.', True)
+        if question.category == 'owner':
+            enabled = matches[0].get('enabled')
+            if enabled is False:
+                return Answer(question, 'disabled', 'The target user account is disabled.', True)
+            if enabled is not True:
+                return Answer(question, 'unknown', 'The user is present. The target did not report whether '
+                              'the account is enabled.', True)
         if question.category == 'metric':
             # The documented policy-settings response does not expose super-metric
             # activation. Presence must never be confused with effective policy state.

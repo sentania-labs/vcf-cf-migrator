@@ -51,8 +51,8 @@ def test_the_owner_step_offers_two_choices_and_each_is_the_real_build(tmp_path, 
     # The warning is on the choice itself, before it is picked.
     assert state.owner_mode == 'admin'
     assert ('Warning: The import or the owner mapping can fail if a user does not exist on the target. A '
-            'dashboard whose owner or group is missing there is skipped. The app cannot check the '
-            'target.') in page
+            'dashboard whose owner or group is missing there is skipped. '
+            'Unconfirmed users remain on the checklist.') in page
     # What admin does, per dashboard.
     assert 'Dashboard 1 admin Sharing not carried over Share with Directory team again after import.' in page
     assert 'Directory team is a directory group.' in page
@@ -71,7 +71,7 @@ def test_the_owner_step_offers_two_choices_and_each_is_the_real_build(tmp_path, 
     assert 'Dashboard 1 Alice Skipped if Alice does not exist on the target' in page
     assert 'Shared with Directory team Dashboard skipped if the target lacks the group' in page
     review = visible(go(bridge, 'review'))
-    assert 'The import can fail if a dashboard owner does not exist on the target' in review
+    assert 'The import can fail if a dashboard owner or sharing group does not exist on the target' in review
     out = tmp_path / 'source-owned.zip'
     save_to(state, out)
     with zipfile.ZipFile(out) as z:

@@ -106,7 +106,7 @@ def test_found_dependency_settles_only_that_gap_and_undo_restores_it(state, tmp_
     assert not state.open_issues()
     assert state.accepted_missing()
     assert 'target.example' in tasks.blocks_text(state.report_blocks())
-    assert not any(t.id == 'verify-missing' for t in state.tasks())
+    assert not any(t.id.startswith('confirm-') for t in state.tasks())
     state.save_folder = tmp_path
     state.save()
     assert state.save_state == 'saved'
@@ -145,3 +145,24 @@ def test_graph_has_real_routes_and_missing_dependencies(state):
     state.dep_focus = gap.key
     html = dependencies.render(state)
     assert gap.name in html and 'Keep' in html
+
+
+def test_missing_user_activation_is_unknown():
+    client = target.Client('https://target.example', opener=Opener({'users': [{'username': 'admin'}]}))
+    answer = client.answer(question('owner', 'owner', 'admin'))
+    assert answer.status == 'unknown' and answer.present
+
+
+def test_partial_owner_answers_shorten_only_answered_tasks(state):
+    state.owner_mode = 'source'
+    dashboard = next(n for n in state.graph.nodes.values() if n.name == 'NOC Wallboard')
+    state.toggle(dashboard.key, True)
+    owner = next(q for q in target.questions(state) if q.category == 'owner' and q.name == 'dana.reyes')
+    state.target_answers[owner.key] = target.Answer(owner, 'present', 'Enabled exact match.', True)
+    state._memo.clear()
+    users = next(t for t in state.tasks() if t.id == 'users')
+    assert 'dana.reyes' not in users.title and 'admin' in users.title
+    state.screen = 'owner'
+    assert 'Present on target' in state.render()
+    dispatch(state, '/target-undo', {'key': owner.key})
+    assert 'dana.reyes' in next(t for t in state.tasks() if t.id == 'users').title
