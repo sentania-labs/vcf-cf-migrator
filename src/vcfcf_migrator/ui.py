@@ -1887,6 +1887,8 @@ def _act_dependency(state, form):
         state.dep_focus = ''
     if 'focus' in form:
         state.dep_focus = form['focus']
+    if form.get('clear'):
+        state.dep_focus = ''
     if 'query' in form:
         state.dep_query = form['query'].strip()
     if 'attention' in form:

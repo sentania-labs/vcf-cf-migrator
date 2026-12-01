@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
+import hashlib
 import json
 
 from . import insight, target
@@ -95,9 +96,13 @@ def project(state):
     return picture
 
 
+def _node_id(key):
+    return 'dep-' + hashlib.blake2s(key.encode('utf-8'), digest_size=8).hexdigest()
+
+
 def render(state):
     from .ui import e
-    from .uipage import button, anchor
+    from .uipage import button
     from .screens import _issue_detail
     picture = project(state)
     boxes = picture.boxes
@@ -154,12 +159,12 @@ def render(state):
                 + button('/dependency', 'Find dependencies') + '</div>')
 
     def node(box):
-        route = [anchor(representative.get(key, key)) for key in box.route]
+        route = [_node_id(representative.get(key, key)) for key in box.route]
         shared = f' · Used by {box.shared} selections' if box.shared > 1 else ''
         state_text = {'missing': 'Not in export', 'gone': 'Deleted on source',
                       'present': 'Present on target', 'selected': '', 'included': ''}[box.state]
         return (f'<button class="dep-box {box.state}" data-act="/dependency" data-focus="{e(box.key)}" '
-                f'id="dep-{anchor(box.key)}" data-node="{anchor(box.key)}" '
+                f'id="{_node_id(box.key)}" data-node="{_node_id(box.key)}" '
                 f'data-route="{e(json.dumps(route))}" title="{e(box.name)}">'
                 f'<b>{e(box.name)}</b><span>{e(kind_one(box.kind))} · {e(box.why + shared)}</span>'
                 + (f'<span>{state_text}</span>' if state_text else '') + '</button>')
@@ -174,7 +179,7 @@ def render(state):
                     continue
                 if key in piles:
                     opened = key in state.dep_piles
-                    content.append(f'<div class="dep-pile" data-node="{anchor(key)}"><b>{e(box.name)}</b>'
+                    content.append(f'<div class="dep-pile" data-node="{_node_id(key)}"><b>{e(box.name)}</b>'
                                    + button('/dependency', ('Collapse ' if opened else 'Expand ') + box.name, pile=key))
                     if opened:
                         content.append('<div class="dep-pile-list" data-scroll="' + key + '">'
@@ -186,7 +191,7 @@ def render(state):
                     else:
                         content.append(node(box))
         columns.append('<section class="dep-column"><h3>' + title + '</h3>' + ''.join(content) + '</section>')
-    lines = [{'a': anchor(a), 'b': anchor(b), 'n': n,
+    lines = [{'a': _node_id(a), 'b': _node_id(b), 'n': n,
               'bad': boxes.get(b) is not None and boxes[b].state in ('missing', 'gone')}
              for (a, b), n in line_counts.items()]
     detail = ''
@@ -202,12 +207,12 @@ def render(state):
                 detail += button('/target-undo', 'Undo target answer', key=selected.key)
         else:
             detail += '<p>' + e(selected.why) + '</p>'
-        detail += button('/dependency', 'Close dependency details', focus='') + '</div>'
+        detail += button('/dependency', 'Close dependency details', clear='1') + '</div>'
     legend = ('<div class="dep-legend"><span>Selected</span><span>Added automatically</span>'
               '<span class="bad">Not in export</span><span>Deleted on source</span>'
               + ('<span class="ok">Present on target</span>' if state.target_answers else '') + '</div>')
     return ('<div class="dep-layout"><aside class="lat-card dep-sidebar"><h3>Selections</h3>' + sidebar
             + '</aside><div class="lat-card dep-main">' + controls
             + '<div class="dep-scroll" data-scroll="dependency"><div class="dep-canvas" '
-              f'data-focus="{anchor(state.dep_focus)}" data-edges="{e(json.dumps(lines))}"><svg class="dep-lines" aria-hidden="true"></svg>'
+              f'data-focus="{_node_id(state.dep_focus) if selected else ''}" data-edges="{e(json.dumps(lines))}"><svg class="dep-lines" aria-hidden="true"></svg>'
             + ''.join(columns) + '</div>' + detail + '</div>' + legend + '</div></div>')

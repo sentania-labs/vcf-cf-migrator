@@ -145,6 +145,14 @@ def test_graph_has_real_routes_and_missing_dependencies(state):
     state.dep_focus = gap.key
     html = dependencies.render(state)
     assert gap.name in html and 'Keep' in html
+    dispatch(state, '/dependency', {'clear': '1'})
+    assert state.dep_focus == ''
+    assert 'Close dependency details' not in dependencies.render(state)
+
+
+def test_dependency_box_ids_stay_distinct_for_names_differing_in_punctuation():
+    assert dependencies._node_id('view:Foo (Prod)') != dependencies._node_id('view:Foo [Prod]')
+    assert dependencies._node_id('a') == dependencies._node_id('a')
 
 
 def test_missing_user_activation_is_unknown():
