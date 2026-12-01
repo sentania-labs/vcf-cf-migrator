@@ -1200,7 +1200,9 @@ class PageState:
                 kinds = kind_counts({k: [self.graph.nodes[p].kind for p in issue.picks].count(k)
                                      for k in dict.fromkeys(self.graph.nodes[p].kind for p in issue.picks)},
                                     _graph.KIND_ORDER)
-                issue.title = f'{cap(_insight.missing_label(gap))}: required by {kinds}'
+                more = len({_insight.missing_label(g) for _n, g in issue.hard}) - 1
+                issue.title = (f'{cap(_insight.missing_label(gap))}'
+                               + (f' and {more} more' if more else '') + f': required by {kinds}')
         return out
 
     @serialized

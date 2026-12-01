@@ -122,7 +122,7 @@ def endpoint(value):
     if (parsed.scheme != 'https' or not parsed.hostname or parsed.username is not None
             or parsed.password is not None or parsed.query or parsed.fragment
             or parsed.path.rstrip('/') not in ('', '/suite-api', '/suite-api/api')):
-        raise SourceError('Use the HTTPS Operations address without credentials, query, or page path.')
+        raise SourceError('Use the HTTPS VCF Operations address without credentials, query, or page path.')
     return urllib.parse.urlunsplit(('https', parsed.netloc, '/suite-api/api', '', ''))
 
 
@@ -365,7 +365,7 @@ class Client:
                 if not exc.not_ready:
                     raise SourceError('VCF Operations could not complete the request. The export was not retried.') from None
                 if time.monotonic() >= deadline:
-                    raise SourceError('Operations reported the export finished but did not hand over the file in time. '
+                    raise SourceError('VCF Operations reported the export finished but did not hand over the file in time. '
                                       'Wait a minute, then try again.') from None
                 self._pause()
 

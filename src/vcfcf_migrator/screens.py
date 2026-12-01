@@ -1477,7 +1477,7 @@ def ask_overlay(state) -> str:
             f'{"Reload export" if same else "Switch export"}"><h3>{"Reload" if same else "Switch to"} {name}</h3><p>'
             + ('This export is already open. Reloading picks up changes to the file.'
                if same else f'The export was read successfully. Switching closes {e(state.source_name)}.')
-            + f' Selections that exist in the export are restored: {count}.'
+            + f' Of your {plural(count, "selection")}, the ones that exist in the export are ticked again.'
               '</p><div class="rowbtns">'
             + button('/ask-no', 'Keep current export' if same else f'Keep {state.source_name}',
                      primary=True, ident='ask-no', focus=True)

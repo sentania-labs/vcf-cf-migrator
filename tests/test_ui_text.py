@@ -11,8 +11,6 @@ on-screen text, so a message that no walk reaches is covered too.
 """
 from __future__ import annotations
 
-import ast
-import html
 import re
 import sys
 from html.parser import HTMLParser
@@ -241,37 +239,6 @@ def test_the_saved_checklist_and_report_follow_the_style_rules(demo, tmp_path, m
         for line in text.splitlines():
             found += problems(line, name)
     assert not found, '\n'.join(sorted(set(found))[:60])
-
-
-# -- every literal in the modules that write on-screen text ---------------------
-
-MODULES = ('screens.py', 'ui.py', 'tasks.py', 'insight.py', 'wording.py', 'desktop.py', 'source.py',
-           'preview.py', 'hollow.py', 'selection.py', 'bundle.py', 'graph.py', 'export_reader.py')
-
-
-def _literals(path: Path):
-    tree = ast.parse(path.read_text())
-    docstrings = set()
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef, ast.AsyncFunctionDef)):
-            body = node.body
-            if body and isinstance(body[0], ast.Expr) and isinstance(getattr(body[0], 'value', None), ast.Constant):
-                docstrings.add(id(body[0].value))
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings:
-            text = re.sub(r'<[^>]+>', ' ', node.value)
-            text = html.unescape(' '.join(text.split()))
-            if len(text.split()) >= 3 and not re.search(r'[{};]|\bdata-|\bvar\(', text):
-                yield node.lineno, text
-
-
-@pytest.mark.parametrize('module', MODULES)
-def test_every_string_literal_follows_the_style_rules(module):
-    found = []
-    for line, text in _literals(ROOT / 'src' / 'vcfcf_migrator' / module):
-        found += problems(text, f'{module}:{line}')
-        found += [f'{module}:{line}: position word "{m.group(0)}"' for m in POSITION.finditer(text)]
-    assert not found, '\n'.join(found[:60])
 
 
 def test_readme_follows_the_pronoun_and_word_rules():

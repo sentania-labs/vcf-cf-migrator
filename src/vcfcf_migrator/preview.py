@@ -1640,7 +1640,7 @@ def _widget_grid(graph: Graph, widgets: Sequence[dict], columns: int,
             else:
                 subject = ("this widget takes its subject from a selection made outside "
                            "this dashboard: nothing here is wired to feed it, and the "
-                           "the sample values stand for whatever object arrives")
+                           "sample values stand for whatever object arrives")
                 preview.context_driven += 1
         preview.subjects[subject_kind] = preview.subjects.get(subject_kind, 0) + 1
         before_elsewhere, before_empty = len(preview.elsewhere), len(preview.empty_codes)
