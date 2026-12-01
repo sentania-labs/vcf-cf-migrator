@@ -28,7 +28,6 @@ class Answer:
     question: Question
     status: str
     reason: str
-    present: bool = False
 
 
 LABELS = {'present': 'Present', 'absent': 'Not present',
@@ -157,16 +156,13 @@ class Client(source.Client):
         if question.category == 'owner':
             enabled = matches[0].get('enabled')
             if enabled is False:
-                return Answer(question, 'disabled', 'The target user account is disabled.', True)
+                return Answer(question, 'disabled', 'The target user account is disabled.')
             if enabled is not True:
                 return Answer(question, 'unknown', 'The user is present. The target did not report whether '
-                              'the account is enabled.', True)
+                              'the account is enabled.')
         if question.category == 'metric':
-            # The documented policy-settings response does not expose super-metric
-            # activation. Presence must never be confused with effective policy state.
-            return Answer(question, 'unknown', 'The super metric is present. The target API does not '
-                          'provide verified policy activation for this check.', True)
-        return Answer(question, 'present', 'Exact name match. Definition equivalence was not checked.', True)
+            return Answer(question, 'present', 'Enabled state not checked: the API does not report it.')
+        return Answer(question, 'present', 'Exact name match. Definition equivalence was not checked.')
 
     def check(self, username, password, auth_source, pending):
         try:

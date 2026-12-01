@@ -59,11 +59,11 @@ def test_exact_complete_name_answers(response, status):
     assert 'name=Synthetic+growth' in opener.requests[1].full_url
 
 
-def test_presence_does_not_prove_metric_activation():
+def test_present_metric_is_present_with_enabled_state_caveat():
     client = target.Client('https://target.example', opener=Opener({'superMetrics': [{'name': 'Synthetic growth'}]}))
     answer = client.answer(question(category='metric'))
-    assert answer.present and answer.status == 'unknown'
-    assert 'policy activation' in answer.reason
+    assert answer.status == 'present'
+    assert 'Enabled state not checked: the API does not report it' in answer.reason
 
 
 def test_disabled_user_is_not_approved():
@@ -100,7 +100,7 @@ def state(tmp_path, monkeypatch):
 def test_found_dependency_settles_only_that_gap_and_undo_restores_it(state, tmp_path):
     assert state.open_issues()
     q = next(q for q in target.questions(state) if q.category == 'missing' and q.kind == 'supermetric')
-    state.target_answers[q.key] = target.Answer(q, 'present', 'Exact name match.', True)
+    state.target_answers[q.key] = target.Answer(q, 'present', 'Exact name match.')
     state.target_host, state.target_when = 'target.example', '2026-12-01 09:00 CST'
     state._memo.clear()
     assert not state.open_issues()
@@ -158,7 +158,7 @@ def test_dependency_box_ids_stay_distinct_for_names_differing_in_punctuation():
 def test_missing_user_activation_is_unknown():
     client = target.Client('https://target.example', opener=Opener({'users': [{'username': 'admin'}]}))
     answer = client.answer(question('owner', 'owner', 'admin'))
-    assert answer.status == 'unknown' and answer.present
+    assert answer.status == 'unknown'
 
 
 def test_partial_owner_answers_shorten_only_answered_tasks(state):
@@ -166,7 +166,7 @@ def test_partial_owner_answers_shorten_only_answered_tasks(state):
     dashboard = next(n for n in state.graph.nodes.values() if n.name == 'NOC Wallboard')
     state.toggle(dashboard.key, True)
     owner = next(q for q in target.questions(state) if q.category == 'owner' and q.name == 'dana.reyes')
-    state.target_answers[owner.key] = target.Answer(owner, 'present', 'Enabled exact match.', True)
+    state.target_answers[owner.key] = target.Answer(owner, 'present', 'Enabled exact match.')
     state._memo.clear()
     users = next(t for t in state.tasks() if t.id == 'users')
     assert 'dana.reyes' not in users.title and 'admin' in users.title

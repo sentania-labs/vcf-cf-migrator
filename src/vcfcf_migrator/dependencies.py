@@ -211,8 +211,9 @@ def render(state):
     legend = ('<div class="dep-legend"><span>Selected</span><span>Added automatically</span>'
               '<span class="bad">Not in export</span><span>Deleted on source</span>'
               + ('<span class="ok">Present on target</span>' if state.target_answers else '') + '</div>')
+    focus_id = _node_id(state.dep_focus) if selected else ''
     return ('<div class="dep-layout"><aside class="lat-card dep-sidebar"><h3>Selections</h3>' + sidebar
             + '</aside><div class="lat-card dep-main">' + controls
             + '<div class="dep-scroll" data-scroll="dependency"><div class="dep-canvas" '
-              f'data-focus="{_node_id(state.dep_focus) if selected else ''}" data-edges="{e(json.dumps(lines))}"><svg class="dep-lines" aria-hidden="true"></svg>'
+              f'data-focus="{focus_id}" data-edges="{e(json.dumps(lines))}"><svg class="dep-lines" aria-hidden="true"></svg>'
             + ''.join(columns) + '</div>' + detail + '</div>' + legend + '</div></div>')

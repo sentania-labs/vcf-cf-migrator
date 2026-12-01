@@ -56,12 +56,13 @@ def wide_export():
     return result.getvalue()
 
 
-def stand_in(folder):
+def stand_in(folder, fail_first=False):
     cert, key = folder / 'standin.pem', folder / 'standin-key.pem'
     subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2',
                     '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost',
                     '-keyout', str(key), '-out', str(cert)], check=True, capture_output=True)
     seen = []
+    denied = []
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -91,7 +92,9 @@ def stand_in(folder):
                 response = {'adapter-kind': [{'key': name, 'name': name}] if name == 'VMWARE' else []}
             elif path == '/supermetrics':
                 name = query.get('name', [''])[0]
-                if 'Growth per Day' in name:
+                if fail_first and not denied:
+                    denied.append(name)
+                if 'Growth per Day' in name or name in denied:
                     code, response = 403, {}
                 else:
                     response = {'superMetrics': [{'id': 'synthetic-id', 'name': name}]}
@@ -124,7 +127,7 @@ def main():
     demo_path, large_path = folder / 'demo.zip', folder / 'large.zip'
     demo_path.write_bytes(demo.build_export())
     large_path.write_bytes(wide_export())
-    server, address, requests = stand_in(folder)
+    server, address, requests = stand_in(folder, mode == 'large-target')
     state = PageState(str(large_path if mode == 'large-target' else demo_path))
     state.save_folder = folder
     releases.release_status = lambda version: (None, True)
@@ -195,7 +198,14 @@ def main():
                 shot('c1-1')
                 click('.dep-box[data-focus*="supermetric"][data-focus*="missing"]')
                 assert js('document.querySelectorAll(".dep-box.traced").length') >= 3
+                assert js('new Set(Array.from(document.querySelectorAll("[data-node]")).map(function(n){return n.dataset.node;})).size'
+                          ' === document.querySelectorAll("[data-node]").length')
+                assert js('document.querySelectorAll("[id^=dep-]").length === new Set(Array.from(document.querySelectorAll("[id^=dep-]")).map(function(n){return n.id;})).size')
                 shot('c1-2')
+                click('.dep-detail button[data-clear]')
+                assert js('document.querySelector(".dep-detail") === null')
+                assert js('document.querySelectorAll(".dep-box.traced").length') == 0
+                click('.dep-box[data-focus*="supermetric"][data-focus*="missing"]')
                 js('document.querySelector(".dep-detail").scrollIntoView({block:"end"})')
                 shot('c1-2-actions')
                 click('.dep-detail button[data-act="/keep-in"]')
@@ -261,6 +271,10 @@ def main():
                                   if a.status == 'absent' and a.question.category == 'owner')
                     act('/target-answer', key=absent.question.key)
                     shot('c2-3')
+                confirmed = next(a for a in state.target_answers.values()
+                                 if a.status == 'present' and a.question.category == 'metric')
+                assert 'Enabled state not checked: the API does not report it' in confirmed.reason
+                assert any(t.id == 'sm' for t in state.tasks())
                 unknown = next(a for a in state.target_answers.values()
                                if a.status == 'unknown' and a.question.category == 'metric')
                 act('/target-answer', key=unknown.question.key)

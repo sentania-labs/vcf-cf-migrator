@@ -89,8 +89,10 @@ Completed steps stay clickable.
    disabled, or could not be checked with a reason. An exact, unambiguous match
    settles the corresponding dependency decision and is recorded in the report;
    **Undo target answer** restores manual verification. Names establish presence,
-   not equivalent definitions. Unsupported lookups and super metric policy
-   activation remain unconfirmed. No target content is changed. **Skip target
+   not equivalent definitions. Present but disabled applies to users only. A
+   present super metric is answered Present with the note that its enabled state
+   was not checked, because the API does not report it, and the checklist task to
+   enable it stays. Unsupported lookups remain unconfirmed. No target content is changed. **Skip target
    check** preserves the existing manual checks.
 4. **Dashboard owner.** Every dashboard belongs to a user. **Built-in admin
    user** is the default and the safest option, because that user exists on every
